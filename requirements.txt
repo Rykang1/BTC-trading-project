@@ -1,0 +1,7 @@
+yfinance
+pyarrow
+ipynb
+pandas
+scikit-learn
+lightgbm
+numpy
