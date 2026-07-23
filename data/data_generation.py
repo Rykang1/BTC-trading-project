@@ -1,5 +1,6 @@
 import yfinance as yf
 from pathlib import Path
+import os
 
 
 def main():
@@ -29,6 +30,9 @@ def main():
         )
 
         output_file = output_dir / f"btc_{interval}.parquet"
+        if os.path.exists(output_file):
+            print("File already exists; Use data_update.py")
+            continue
         btc.to_parquet(output_file)
 
         print(f"  Saved {len(btc):,} rows to {output_file}")
