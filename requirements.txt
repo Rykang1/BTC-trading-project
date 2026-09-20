@@ -3,5 +3,10 @@ pyarrow
 ipynb
 pandas
 scikit-learn
+scipy
+joblib
 lightgbm
 numpy
+ngboost
+cryptography
+python-dotenv

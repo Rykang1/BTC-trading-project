@@ -1,5 +1,15 @@
 data/raw
 data/features
 data/labels
+.DS_Store
 
 .venv/
+data/.DS_Store
+testing.ipynb
+scholes_paper_test/v1_results
+scholes_paper_test/v2_results
+scholes_paper_test/__pycache__
+models
+
+.env
+kalshi_private.key
