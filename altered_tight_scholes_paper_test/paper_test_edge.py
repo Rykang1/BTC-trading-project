@@ -125,7 +125,8 @@ BAND_WIDTH_VOL_FRAC = 0.05
 MIN_BAND_WIDTH      = 0.05
 
 # Kalshi markets stop trading before BTC is sampled for settlement.
-SETTLEMENT_BUFFER_MINUTES = 2.0
+SETTLEMENT_BUFFER_MINUTES = 1.0
+HORIZON_MINUTES           = 15.0
 
 
 # ── Fees ──────────────────────────────────────────────────────────────────────
@@ -362,21 +363,30 @@ def predict_prob_above(
     T_minutes: float,   # kept for interface compatibility; not used in pricing
 ) -> tuple[float, float, float]:
     """
-    Returns (prob_above, prob_low, prob_high) — all Platt-calibrated.
+    Returns (prob_above, prob_low, prob_high).
 
-    Band: re-run at sigma ± delta_sigma. VOL_SCALE is already baked into
-    sigma before it reaches here. Platt calibration is applied inside
-    bs_binary_prob_15m so all three band values are calibrated.
+    Band: re-run at sigma ± delta_sigma. Higher sigma pulls d2 toward 0,
+    pushing prob toward 0.5. MIN_BAND_WIDTH enforces a floor so a trade
+    always requires meaningful mispricing to fire.
     """
     sigma, sigma_unc = estimate_vol_15m(df)
 
-    prob_above, d2 = bs_binary_prob_15m(origin_price, strike, sigma)
+    total_minutes = HORIZON_MINUTES + SETTLEMENT_BUFFER_MINUTES
+    remaining     = max(T_minutes, 1.0)   # T_minutes = minutes_to_settle
+    time_scale    = math.sqrt(remaining / total_minutes)
+    time_weight   = remaining / total_minutes
+    sigma_eff     = sigma * time_scale
+
+    print(f"  MODEL: time_scale={time_scale:.3f}  "
+          f"sigma_15m={sigma:.5f}  sigma_eff={sigma_eff:.5f}")
+
+    prob_above, d2 = bs_binary_prob_15m(origin_price, strike, sigma_eff)
     if math.isnan(prob_above):
         return float("nan"), float("nan"), float("nan")
 
-    delta_sigma = BAND_WIDTH_VOL_FRAC * sigma + sigma_unc
-    sigma_lo    = max(sigma - delta_sigma, 1e-8)
-    sigma_hi    = sigma + delta_sigma
+    delta_sigma = BAND_WIDTH_VOL_FRAC * sigma_eff + sigma_unc * time_scale * time_weight
+    sigma_lo    = max(sigma_eff - delta_sigma, 1e-8)
+    sigma_hi    = sigma_eff + delta_sigma
 
     prob_lo, _ = bs_binary_prob_15m(origin_price, strike, sigma_lo)
     prob_hi, _ = bs_binary_prob_15m(origin_price, strike, sigma_hi)
@@ -388,10 +398,10 @@ def predict_prob_above(
     prob_low  = float(np.clip(min(raw_low,  prob_above - half_min), 0.0, 1.0))
     prob_high = float(np.clip(max(raw_high, prob_above + half_min), 0.0, 1.0))
 
-    print(f"  MODEL: d2={d2:.4f}  sigma_scaled={sigma:.5f}  "
-          f"delta={delta_sigma:.5f}")
+    print(f"  MODEL: d2={d2:.4f}  sigma_15m={sigma:.5f}  delta={delta_sigma:.5f}")
     print(f"  MODEL: prob={prob_above:.4f}  "
-          f"band=[{prob_low:.4f}, {prob_high:.4f}]")
+          f"raw_band=[{raw_low:.4f}, {raw_high:.4f}]  "
+          f"final_band=[{prob_low:.4f}, {prob_high:.4f}]")
 
     return prob_above, prob_low, prob_high
 
