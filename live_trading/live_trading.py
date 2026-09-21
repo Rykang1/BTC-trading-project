@@ -242,13 +242,13 @@ def place_order(
 
     body = {
         "ticker":           ticker,
-        "side":             side,        # always "yes" for KXBTC15M
-        "action":           action,      # "buy" or "sell"
+        "side":             side,
+        "action":           action,
         "type":             "limit",
         "count":            str(n_contracts),
         "yes_price":        yes_price_cents,
-        "time_in_force":    "ioc",       # immediate-or-cancel
-        "client_order_id":  str(uuid.uuid4()),  # idempotency key
+        "time_in_force":    "ioc",
+        "client_order_id":  str(uuid.uuid4()),
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} YES @ {yes_price_cents}¢  "
@@ -260,8 +260,7 @@ def place_order(
                            "remaining_count": n_contracts, "yes_price": yes_price_cents}}
 
     try:
-        resp = kalshi_post("/portfolio/orders", body)
-        order = resp.get("order", resp)
+        resp = kalshi_post("/portfolio/events/orders", body)        order = resp.get("order", resp)
         fill_count = int(order.get("fill_count", 0))
         remaining  = int(order.get("remaining_count", n_contracts))
         fill_price = float(order.get("yes_price", yes_price_cents)) / 100.0
