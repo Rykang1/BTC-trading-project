@@ -47,7 +47,7 @@ sys.path.insert(0, str(ROOT))
 
 load_dotenv(ROOT / ".env")
 
-from paper_test_edge import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
+from edge import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
