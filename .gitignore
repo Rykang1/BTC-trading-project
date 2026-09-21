@@ -13,3 +13,14 @@ models
 
 .env
 kalshi_private.key
+cal-monitor
+tight_scholes_paper_test/v2_results/paper_trades.csv
+.gitignore
+loose_scholes_paper_test/v2_results/state.json
+
+tight_scholes_paper_test/v1_results/paper_trades.csv
+tight_scholes_paper_test/v1_results/state.json
+tight_scholes_paper_test/v2_results/state.json
+altered_tight_scholes_paper_test/v1_results/paper_trades.csv
+loose_scholes_paper_test/v2_results/paper_trades.csv
+altered_tight_scholes_paper_test/v1_results/state.json

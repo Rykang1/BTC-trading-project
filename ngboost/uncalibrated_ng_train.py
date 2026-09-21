@@ -15,7 +15,7 @@ from sklearn.tree import DecisionTreeRegressor
 
 FEATURE_FILE   = Path("data/features/btc_1m_features.parquet")
 LABEL_FILE     = Path("data/labels/btc_1m_labels.parquet")
-MODEL_DIR      = Path("models/big_ngboost_uncalibrated")
+MODEL_DIR      = Path("ng_boost/models/uncalibrated_ngboost")
 PREDICTION_DIR = Path("data/big_ngboost_uncalibrated")
 
 HORIZONS            = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 60]
