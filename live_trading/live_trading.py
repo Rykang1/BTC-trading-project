@@ -244,7 +244,7 @@ def place_order(
         "ticker":                        ticker,
         "side":                          "bid" if action == "buy" else "ask",
         "count":                         str(n_contracts),
-        "price":                         f"{trade_price:.4f}",
+        "price":                         f"{price_dollars:.4f}",
         "time_in_force":                 "ioc",
         "self_trade_prevention_type":    "taker_at_cross",
         "client_order_id":               str(uuid.uuid4()),
