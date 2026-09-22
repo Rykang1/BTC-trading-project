@@ -260,7 +260,8 @@ def place_order(
                            "remaining_count": n_contracts, "yes_price": yes_price_cents}}
 
     try:
-        resp = kalshi_post("/portfolio/events/orders", body)        order = resp.get("order", resp)
+        resp = kalshi_post("/portfolio/events/orders", body)        
+        order = resp.get("order", resp)
         fill_count = int(order.get("fill_count", 0))
         remaining  = int(order.get("remaining_count", n_contracts))
         fill_price = float(order.get("yes_price", yes_price_cents)) / 100.0
