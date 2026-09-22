@@ -242,15 +242,13 @@ def place_order(
 
     body = {
         "ticker":                        ticker,
-        "side":                          side,
-        "action":                        action,
-        "type":                          "limit",
+        "side":                          "bid" if action == "buy" else "ask",
         "count":                         str(n_contracts),
-        "yes_price":                     yes_price_cents,
+        "price":                         f"{trade_price:.4f}",
         "time_in_force":                 "ioc",
+        "self_trade_prevention_type":    "taker_at_cross",
         "client_order_id":               str(uuid.uuid4()),
-        "self_trade_prevention_type":    "cancel_taker",
-    }   
+    }
     log(f"  ORDER: {action.upper()} {n_contracts} YES @ {yes_price_cents}¢  "
         f"[{ticker}]  dry_run={dry_run}")
 
