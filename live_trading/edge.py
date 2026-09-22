@@ -10,22 +10,24 @@ Exposes:
     get_signal(portfolio_value, available_balance) -> dict
 
 Model:
-    P(YES) = Student-t CDF(d2), then Platt-calibrated
+    P(YES) = Student-t CDF(d2), then Platt-calibrated per vol bucket
 
-    d2 = ln(S/K) / (σ₁₅ₘ × VOL_SCALE)
+    d2 = ln(S/K) / (σ₁₅ₘ × VOL_SCALE × time_scale)
 
     where:
-        S         = current BTC price
-        K         = Kalshi strike (floor_strike = reference price at window open)
-        σ₁₅ₘ      = blended std of one 15-min log-return
-        VOL_SCALE = 0.884  (backtest-fitted: model sigma runs 11.6% high vs realized)
+        S          = current BTC price
+        K          = Kalshi strike (floor_strike = reference price at window open)
+        σ₁₅ₘ       = blended std of one 15-min log-return
+        VOL_SCALE  = 0.8684  (backtest-fitted)
+        time_scale = sqrt(remaining / 16.0)
 
-    Platt calibration:
+    Platt calibration — per volatility bucket:
         raw d2 → Student-t CDF → raw_prob
-        calibrated_prob = sigmoid(PLATT_SLOPE * logit(raw_prob) + PLATT_INTERCEPT)
+        calibrated_prob = sigmoid(slope * logit(raw_prob) + intercept)
 
-        Fitted on 88,540 backtest samples. Slope > 1 corrects underconfidence
-        (probabilities too compressed toward 50%) caused by vol overestimation.
+        Bucket edges and per-bucket constants fitted on 53,590 train samples
+        using temporal split (no leakage). Each bucket corrects the specific
+        underconfidence pattern for that vol regime.
 
     Why native 15-min units:
         Annualizing produces σ√T ≈ 0.001, making d2 explode to ±20 for
@@ -35,7 +37,7 @@ Model:
 
 Edge logic:
     BUY YES  if prob_low  - yes_ask - fee ≥ MIN_NET_EDGE_BUY  (5%)
-    SELL YES if yes_bid   - prob_high - fee ≥ MIN_NET_EDGE_SELL (8%)
+    SELL YES if yes_bid   - prob_high - fee ≥ MIN_NET_EDGE_SELL (13%)
 """
 
 from __future__ import annotations
@@ -92,19 +94,9 @@ MIN_NET_EDGE_SELL     = 0.13
 # Student-t degrees of freedom. BTC tails are fat; dof=5 is standard.
 T_DOF = 5
 
-# Vol scale: backtest showed model sigma runs 11.6% above realized
-# (ratio = realized/model = 0.884). Multiplying by VOL_SCALE brings
-# sigma down to match realized, increasing d2 magnitude and pushing
-# probabilities away from 50% — correcting the underconfidence.
-VOL_SCALE = 0.8683
-
-# Platt calibration — fitted on 88,540 backtest samples.
-# Slope 1.9068 >> 1.0 confirms model was underconfident after vol fix alone.
-# Applying this as a post-processing step on top of VOL_SCALE gives
-# a well-calibrated final probability.
-# Re-fit these constants whenever you re-run the backtest with new data.
-PLATT_SLOPE     =  1.2395
-PLATT_INTERCEPT = 0.0047
+# Vol scale: backtest showed model sigma runs ~13% above realized.
+# Fitted on 53,590 train samples (temporal split, no leakage).
+VOL_SCALE = 0.8684
 
 # Vol windows in 15-min bars.
 #   SHORT  =  4 bars ≈  1 hour
@@ -127,6 +119,36 @@ MIN_BAND_WIDTH      = 0.05
 # Kalshi markets stop trading before BTC is sampled for settlement.
 SETTLEMENT_BUFFER_MINUTES = 1.0
 HORIZON_MINUTES           = 15.0
+TOTAL_MINUTES             = HORIZON_MINUTES + SETTLEMENT_BUFFER_MINUTES  # 16.0
+
+# ── Per-bucket Platt calibration ──────────────────────────────────────────────
+#
+# A single global Platt slope is unstable across data updates because low-vol
+# and high-vol regimes need different corrections. Fitting per bucket fixes this.
+#
+# Bucket edges are sigma_scaled (post-VOL_SCALE, pre-time-scale) quintiles
+# from the train set. assign_vol_bucket() maps a live sigma_scaled to a label.
+#
+# Re-fit by running backtest_v4.py and pasting the FITTED CONSTANTS block.
+
+VOL_BUCKET_LABELS = ["very_low", "low", "medium", "high", "very_high"]
+
+# Interior cut points for sigma_scaled. Values below edge[0] → very_low,
+# above edge[-1] → very_high.
+VOL_BUCKET_EDGES = [0.001267, 0.001608, 0.002021, 0.002736]
+
+# (slope, intercept) per bucket — fitted on train set only.
+PLATT_BY_VOL: dict[str, tuple[float, float]] = {
+    "very_low":  (1.0926,  0.0484),
+    "low":       (1.1277,  0.0002),
+    "medium":    (1.2681, -0.0843),
+    "high":      (1.2709,  0.0387),
+    "very_high": (1.5324,  0.0207),
+}
+
+# Global fallback — used if bucket lookup fails (should never happen in practice).
+PLATT_SLOPE_GLOBAL     = 1.2386
+PLATT_INTERCEPT_GLOBAL = 0.0036
 
 
 # ── Fees ──────────────────────────────────────────────────────────────────────
@@ -267,9 +289,9 @@ def resample_to_15m(df: pd.DataFrame) -> pd.DataFrame:
 
 def estimate_vol_15m(df: pd.DataFrame) -> tuple[float, float]:
     """
-    Returns (sigma_15m, sigma_uncertainty) in native 15-minute units.
-    sigma_15m is multiplied by VOL_SCALE before use in pricing to correct
-    the 11.6% systematic overestimate found in backtesting.
+    Returns (sigma_scaled, sigma_uncertainty) in native 15-minute units.
+    sigma_scaled = sigma_raw * VOL_SCALE.
+    sigma_uncertainty is used for the band width but NOT for bucket assignment.
     """
     df15 = resample_to_15m(df)
 
@@ -303,55 +325,77 @@ def estimate_vol_15m(df: pd.DataFrame) -> tuple[float, float]:
     gk_per_bar = np.sqrt(gk_sq.clip(lower=0.0))
     gk_vol     = float(gk_per_bar.mean())
 
-    sigma_raw = (1.0 - GK_WEIGHT) * cc_vol + GK_WEIGHT * gk_vol
-    sigma_raw = max(sigma_raw, 1e-8)
-
-    # Apply vol scale to correct systematic overestimate
-    sigma = sigma_raw * VOL_SCALE
+    sigma_raw    = (1.0 - GK_WEIGHT) * cc_vol + GK_WEIGHT * gk_vol
+    sigma_raw    = max(sigma_raw, 1e-8)
+    sigma_scaled = sigma_raw * VOL_SCALE
 
     components        = np.array([vol_short, vol_medium, vol_long, gk_vol])
     sigma_uncertainty = float((components.max() - components.min()) / 2.0)
 
     print(f"  VOL 15m: short={vol_short:.5f}  medium={vol_medium:.5f}  "
           f"long={vol_long:.5f}  gk={gk_vol:.5f}")
-    print(f"  VOL 15m: raw={sigma_raw:.5f}  scaled={sigma:.5f}  "
+    print(f"  VOL 15m: raw={sigma_raw:.5f}  scaled={sigma_scaled:.5f}  "
           f"uncertainty=±{sigma_uncertainty:.5f}")
 
-    return sigma, sigma_uncertainty
+    return sigma_scaled, sigma_uncertainty
+
+
+# ── Vol bucket assignment ─────────────────────────────────────────────────────
+
+def assign_vol_bucket(sigma_scaled: float) -> str:
+    """
+    Maps sigma_scaled (post-VOL_SCALE, pre-time-scale) to a bucket label.
+    Edges are train-set quintiles — must match VOL_BUCKET_EDGES exactly.
+    """
+    for i, edge in enumerate(VOL_BUCKET_EDGES):
+        if sigma_scaled < edge:
+            return VOL_BUCKET_LABELS[i]
+    return VOL_BUCKET_LABELS[-1]
 
 
 # ── Calibration ───────────────────────────────────────────────────────────────
 
-def calibrate_prob(raw_prob: float) -> float:
+def calibrate_prob(raw_prob: float, sigma_scaled: float) -> float:
     """
-    Platt scaling: sigmoid(PLATT_SLOPE * logit(raw_prob) + PLATT_INTERCEPT).
+    Platt scaling with per-vol-bucket constants.
 
-    Fitted on 88,540 backtest samples. Corrects the underconfidence
-    (probabilities too compressed toward 50%) that remains after VOL_SCALE.
-    Slope 1.9068 stretches probabilities outward from 50%.
+    sigma_scaled determines which (slope, intercept) pair to use.
+    All three band probabilities (centre, low, high) use the SAME bucket
+    — determined once from sigma_scaled, not re-evaluated per band value.
 
-    Re-fit PLATT_SLOPE and PLATT_INTERCEPT whenever backtest data is refreshed.
+    Re-fit constants by running backtest_v4.py.
     """
+    bucket           = assign_vol_bucket(sigma_scaled)
+    slope, intercept = PLATT_BY_VOL.get(
+        bucket, (PLATT_SLOPE_GLOBAL, PLATT_INTERCEPT_GLOBAL)
+    )
     lo  = float(logit(np.clip(raw_prob, 1e-6, 1.0 - 1e-6)))
-    cal = float(expit(PLATT_SLOPE * lo + PLATT_INTERCEPT))
+    cal = float(expit(slope * lo + intercept))
     return float(np.clip(cal, 1e-6, 1.0 - 1e-6))
 
 
 # ── Binary option pricing ─────────────────────────────────────────────────────
 
-def bs_binary_prob_15m(S: float, K: float, sigma_15m: float) -> tuple[float, float]:
+def bs_binary_prob_15m(
+    S: float,
+    K: float,
+    sigma_eff: float,
+    sigma_scaled: float,
+) -> tuple[float, float]:
     """
-    P(S_T > K) = Student-t CDF(d2), Platt-calibrated.
-    d2 = ln(S/K) / sigma_15m   [sigma already VOL_SCALE adjusted]
+    P(S_T > K) = Student-t CDF(d2), Platt-calibrated per vol bucket.
+
+    sigma_eff    = sigma_scaled * time_scale  (used for d2)
+    sigma_scaled = pre-time-scale sigma       (used for bucket lookup only)
+
     Returns (calibrated_prob, d2).
     """
-    if sigma_15m <= 0 or S <= 0 or K <= 0:
+    if sigma_eff <= 0 or S <= 0 or K <= 0:
         return float("nan"), float("nan")
 
-    d2       = math.log(S / K) / sigma_15m
-    raw_prob = float(student_t.cdf(d2, df=T_DOF))
-    raw_prob = float(np.clip(raw_prob, 1e-6, 1.0 - 1e-6))
-    cal_prob = calibrate_prob(raw_prob)
+    d2       = math.log(S / K) / sigma_eff
+    raw_prob = float(np.clip(student_t.cdf(d2, df=T_DOF), 1e-6, 1.0 - 1e-6))
+    cal_prob = calibrate_prob(raw_prob, sigma_scaled)
 
     return cal_prob, d2
 
@@ -360,27 +404,28 @@ def predict_prob_above(
     df: pd.DataFrame,
     origin_price: float,
     strike: float,
-    T_minutes: float,   # kept for interface compatibility; not used in pricing
+    T_minutes: float,
 ) -> tuple[float, float, float]:
     """
     Returns (prob_above, prob_low, prob_high).
 
-    Band: re-run at sigma ± delta_sigma. Higher sigma pulls d2 toward 0,
-    pushing prob toward 0.5. MIN_BAND_WIDTH enforces a floor so a trade
-    always requires meaningful mispricing to fire.
+    sigma_scaled is computed once and used for both pricing and bucket
+    assignment. All three band probabilities share the same bucket.
     """
-    sigma, sigma_unc = estimate_vol_15m(df)
+    sigma_scaled, sigma_unc = estimate_vol_15m(df)
 
-    total_minutes = HORIZON_MINUTES + SETTLEMENT_BUFFER_MINUTES
-    remaining     = max(T_minutes, 1.0)   # T_minutes = minutes_to_settle
-    time_scale    = math.sqrt(remaining / total_minutes)
-    time_weight   = remaining / total_minutes
-    sigma_eff     = sigma * time_scale
+    remaining   = max(T_minutes, 1.0)
+    time_scale  = math.sqrt(remaining / TOTAL_MINUTES)
+    time_weight = remaining / TOTAL_MINUTES
+    sigma_eff   = sigma_scaled * time_scale
 
-    print(f"  MODEL: time_scale={time_scale:.3f}  "
-          f"sigma_15m={sigma:.5f}  sigma_eff={sigma_eff:.5f}")
+    bucket = assign_vol_bucket(sigma_scaled)
+    print(f"  MODEL: bucket={bucket}  time_scale={time_scale:.3f}  "
+          f"sigma_scaled={sigma_scaled:.5f}  sigma_eff={sigma_eff:.5f}")
 
-    prob_above, d2 = bs_binary_prob_15m(origin_price, strike, sigma_eff)
+    prob_above, d2 = bs_binary_prob_15m(
+        origin_price, strike, sigma_eff, sigma_scaled
+    )
     if math.isnan(prob_above):
         return float("nan"), float("nan"), float("nan")
 
@@ -388,8 +433,9 @@ def predict_prob_above(
     sigma_lo    = max(sigma_eff - delta_sigma, 1e-8)
     sigma_hi    = sigma_eff + delta_sigma
 
-    prob_lo, _ = bs_binary_prob_15m(origin_price, strike, sigma_lo)
-    prob_hi, _ = bs_binary_prob_15m(origin_price, strike, sigma_hi)
+    # Band uses same sigma_scaled for bucket — only sigma_eff varies
+    prob_lo, _ = bs_binary_prob_15m(origin_price, strike, sigma_lo, sigma_scaled)
+    prob_hi, _ = bs_binary_prob_15m(origin_price, strike, sigma_hi, sigma_scaled)
 
     raw_low  = min(prob_lo, prob_hi)
     raw_high = max(prob_lo, prob_hi)
@@ -398,7 +444,7 @@ def predict_prob_above(
     prob_low  = float(np.clip(min(raw_low,  prob_above - half_min), 0.0, 1.0))
     prob_high = float(np.clip(max(raw_high, prob_above + half_min), 0.0, 1.0))
 
-    print(f"  MODEL: d2={d2:.4f}  sigma_15m={sigma:.5f}  delta={delta_sigma:.5f}")
+    print(f"  MODEL: d2={d2:.4f}  delta={delta_sigma:.5f}")
     print(f"  MODEL: prob={prob_above:.4f}  "
           f"raw_band=[{raw_low:.4f}, {raw_high:.4f}]  "
           f"final_band=[{prob_low:.4f}, {prob_high:.4f}]")
@@ -472,7 +518,7 @@ def get_next_market(now: datetime) -> dict | None:
     return best if best is not None and best_diff <= 300 else None
 
 
-# ── Main signal function ───────────────────────────────────────────────────────
+# ── Main signal function ──────────────────────────────────────────────────────
 
 def get_signal(
     portfolio_value: float,

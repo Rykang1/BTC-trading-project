@@ -1,44 +1,69 @@
 """
-backtest_v3.py
+backtest_edge.py
 
-Proper temporal train/validate/test split to avoid data leakage in
-VOL_SCALE and Platt calibration fitting.
+Pulls ~1 month of BTC-USD 1-min data from Tiingo and evaluates how well the
+model's predicted probabilities and edge signals track reality.
 
-Split (by 15-min window index, chronological):
-    Train      : first 60% of windows — fit VOL_SCALE and Platt constants
-    Validate   : next  20% of windows — confirm convergence, tune if needed
-    Test       : final 20% of windows — report final numbers, never touched
-                                        during fitting
+Run from the project root (needs TIINGO_API_KEY in .env or environment):
+    python backtest_edge.py
 
-Why temporal not random:
-    BTC volatility regimes shift over time. A random split would leak
-    future regime information into the training set, overstating
-    out-of-sample performance. Temporal split is strictly honest.
+Output:
+    - Console summary: calibration buckets, Brier score, edge signal stats
+    - backtest_results.csv: per-bar row with all model fields + actual outcome
+    - backtest_calibration.png: calibration curve plot
 
-The raw model (no VOL_SCALE, no Platt) is run on all windows first,
-then fitting happens only on train rows. Test calibration numbers are
-the honest estimate of live performance.
+Does NOT connect to Kalshi. Instead it simulates the market as follows:
+    - Strike K = close price at the START of each 15-min bar
+    - Outcome = 1 if close price 15 min later > K, else 0
+    - Simulated yes_ask = model_prob + SYNTHETIC_SPREAD/2
+    - Simulated yes_bid = model_prob - SYNTHETIC_SPREAD/2
+    - Alternatively, set USE_REALIZED_SPREAD=True to derive the spread from
+      the actual Tiingo High/Low spread of each 15-min bar.
 
-Usage:
-    python backtest_v3.py
-    python backtest_v3.py --data data/raw/btc_1m.parquet --out results/bt_v3.csv
+This lets us measure:
+    1. Raw model accuracy (does prob_above correlate with realized outcome?)
+    2. Calibration (is a 70% prediction right ~70% of the time?)
+    3. Edge signal quality (do BUY/SELL signals have positive realized PnL?)
 """
 
 from __future__ import annotations
 
-import argparse
 import math
+import os
+import time
+import warnings
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import requests
+from dotenv import load_dotenv
 from scipy.special import expit, logit
 from scipy.stats import t as student_t
-from sklearn.linear_model import LogisticRegression
 
-# ── Parameters ────────────────────────────────────────────────────────────────
+warnings.filterwarnings("ignore")
+load_dotenv()
+
+# ── Tiingo config ─────────────────────────────────────────────────────────────
+
+TIINGO_TOKEN  = os.environ["TIINGO_API_KEY"]
+TIINGO_URL    = "https://api.tiingo.com/tiingo/crypto/prices"
+TICKER        = "btcusd"
+RESAMPLE      = "1min"
+DAYS_BACK     = 32
+CHUNK_DAYS    = 7
+HTTP_TIMEOUT  = 30
+RETRY_WAIT    = 2
+
+# ── Model constants (keep in sync with paper_test_edge.py) ───────────────────
 
 T_DOF               = 5
+VOL_SCALE           = 0.8684
+
 VOL_SHORT_BARS      = 4
 VOL_MEDIUM_BARS     = 16
 VOL_LONG_BARS       = 48
@@ -46,32 +71,149 @@ VOL_SHORT_WEIGHT    = 0.50
 VOL_MEDIUM_WEIGHT   = 0.30
 VOL_LONG_WEIGHT     = 0.20
 GK_WEIGHT           = 0.40
+
 BAND_WIDTH_VOL_FRAC = 0.05
 MIN_BAND_WIDTH      = 0.05
+
 MIN_NET_EDGE_BUY    = 0.05
-MIN_NET_EDGE_SELL   = 0.13 ## experimentally determiend this number
+MIN_NET_EDGE_SELL   = 0.13
+KELLY_FRACTION      = 0.5
+MAX_POSITION_FRAC   = 0.10
 CONTRACT_VALUE      = 1.00
 
-# Temporal split fractions
-TRAIN_FRAC    = 0.60
-VALIDATE_FRAC = 0.20
-# TEST_FRAC   = 0.20  (implicit: remainder)
+HORIZON_MINUTES           = 15.0
+SETTLEMENT_BUFFER_MINUTES = 1.0
+TOTAL_MINUTES             = HORIZON_MINUTES + SETTLEMENT_BUFFER_MINUTES  # 16.0
 
-SAMPLE_OFFSETS = [3, 5, 8, 10, 12]
+# ── Per-bucket Platt calibration (keep in sync with paper_test_edge.py) ──────
 
-DEFAULT_DATA = Path("data/raw/btc_1m.parquet")
-DEFAULT_OUT  = Path("results/backtest_v3_results.csv")
+VOL_BUCKET_LABELS = ["very_low", "low", "medium", "high", "very_high"]
+
+VOL_BUCKET_EDGES = [0.001267, 0.001608, 0.002021, 0.002736]
+
+PLATT_BY_VOL: dict[str, tuple[float, float]] = {
+    "very_low":  (1.0926,  0.0484),
+    "low":       (1.1277,  0.0002),
+    "medium":    (1.2681, -0.0843),
+    "high":      (1.2709,  0.0387),
+    "very_high": (1.5324,  0.0207),
+}
+
+PLATT_SLOPE_GLOBAL     = 1.2386
+PLATT_INTERCEPT_GLOBAL = 0.0036
+
+# Synthetic spread to simulate a realistic bid/ask around the true price.
+SYNTHETIC_SPREAD    = 0.04
+USE_REALIZED_SPREAD = False
 
 
-# ── Fees ──────────────────────────────────────────────────────────────────────
+# ── Vol bucket assignment ─────────────────────────────────────────────────────
 
-def fee_per_contract(price: float) -> float:
+def assign_vol_bucket(sigma_scaled: float) -> str:
+    for i, edge in enumerate(VOL_BUCKET_EDGES):
+        if sigma_scaled < edge:
+            return VOL_BUCKET_LABELS[i]
+    return VOL_BUCKET_LABELS[-1]
+
+
+# ── Model functions ───────────────────────────────────────────────────────────
+
+def calibrate_prob(raw_prob: float, sigma_scaled: float) -> float:
+    bucket           = assign_vol_bucket(sigma_scaled)
+    slope, intercept = PLATT_BY_VOL.get(
+        bucket, (PLATT_SLOPE_GLOBAL, PLATT_INTERCEPT_GLOBAL)
+    )
+    lo  = float(logit(np.clip(raw_prob, 1e-6, 1.0 - 1e-6)))
+    cal = float(expit(slope * lo + intercept))
+    return float(np.clip(cal, 1e-6, 1.0 - 1e-6))
+
+
+def bs_binary_prob_15m(
+    S: float, K: float, sigma_eff: float, sigma_scaled: float
+) -> tuple[float, float]:
+    if sigma_eff <= 0 or S <= 0 or K <= 0:
+        return float("nan"), float("nan")
+    d2       = math.log(S / K) / sigma_eff
+    raw_prob = float(np.clip(student_t.cdf(d2, df=T_DOF), 1e-6, 1.0 - 1e-6))
+    cal_prob = calibrate_prob(raw_prob, sigma_scaled)
+    return cal_prob, d2
+
+
+def kalshi_taker_fee(n: int, price: float) -> float:
     price = max(0.0001, min(0.9999, price))
-    raw   = 0.07 * CONTRACT_VALUE * price * (1 - price)
+    raw   = n * 0.07 * CONTRACT_VALUE * price * (1 - price)
     return math.ceil(raw * 100) / 100
 
 
-# ── Vol estimation — RAW, no VOL_SCALE applied here ──────────────────────────
+def fee_per_contract(price: float) -> float:
+    return kalshi_taker_fee(1, price)
+
+
+# ── Data fetch (Tiingo) ───────────────────────────────────────────────────────
+
+def fetch_tiingo_chunk(start: datetime, end: datetime) -> pd.DataFrame:
+    params = {
+        "tickers":      TICKER,
+        "startDate":    start.strftime("%Y-%m-%d"),
+        "endDate":      end.strftime("%Y-%m-%d"),
+        "resampleFreq": RESAMPLE,
+        "token":        TIINGO_TOKEN,
+    }
+    resp = requests.get(TIINGO_URL, params=params, timeout=HTTP_TIMEOUT)
+    resp.raise_for_status()
+
+    payload = resp.json()
+    if not payload or not payload[0].get("priceData"):
+        return pd.DataFrame()
+
+    df = pd.DataFrame(payload[0]["priceData"])
+    df["date"] = pd.to_datetime(df["date"], utc=True)
+    df = df.set_index("date").sort_index()
+    df = df.rename(columns={
+        "open":           "Open",
+        "high":           "High",
+        "low":            "Low",
+        "close":          "Close",
+        "volume":         "Volume",
+        "volumeNotional": "VolumeNotional",
+        "tradesDone":     "Trades",
+    })
+    return df[["Open", "High", "Low", "Close", "Volume"]].copy()
+
+
+def fetch_btc_1m(lookback_days: int = DAYS_BACK) -> pd.DataFrame:
+    end   = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=lookback_days)
+
+    print(f"Fetching BTC-USD 1-min data from Tiingo "
+          f"({start.strftime('%Y-%m-%d')} → {end.strftime('%Y-%m-%d')})...")
+
+    chunks = []
+    cursor = start
+    while cursor < end:
+        chunk_end = min(cursor + timedelta(days=CHUNK_DAYS), end)
+        print(f"  chunk {cursor.strftime('%Y-%m-%d')} → {chunk_end.strftime('%Y-%m-%d')}",
+              end="", flush=True)
+        try:
+            chunk = fetch_tiingo_chunk(cursor, chunk_end)
+            print(f"  {len(chunk)} bars")
+            if not chunk.empty:
+                chunks.append(chunk)
+        except Exception as exc:
+            print(f"  ERROR: {exc} — skipping chunk")
+        cursor = chunk_end
+        time.sleep(RETRY_WAIT)
+
+    if not chunks:
+        raise RuntimeError("Tiingo returned no data for any chunk.")
+
+    df = pd.concat(chunks).sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    df = df[df["Close"].notna() & (df["Close"] > 0)]
+    print(f"\n  Total: {len(df)} 1-min bars  "
+          f"{df.index[0].strftime('%Y-%m-%d')} → {df.index[-1].strftime('%Y-%m-%d')}")
+    return df
+
 
 def resample_to_15m(df: pd.DataFrame) -> pd.DataFrame:
     return df.resample("15min").agg({
@@ -83,584 +225,397 @@ def resample_to_15m(df: pd.DataFrame) -> pd.DataFrame:
     }).dropna()
 
 
-def estimate_vol_15m_raw(df15: pd.DataFrame) -> tuple[float, float]:
-    """
-    Returns (sigma_raw, sigma_uncertainty) with NO VOL_SCALE applied.
-    VOL_SCALE is fitted on the train set and applied later.
-    """
-    close = df15["Close"].astype(float)
-    high  = df15["High"].astype(float)
-    low   = df15["Low"].astype(float)
-    open_ = df15["Open"].astype(float)
+# ── Per-bar vol estimation ────────────────────────────────────────────────────
 
-    log_ret = np.log(close / close.shift(1)).dropna()
+def estimate_vol_at(df15: pd.DataFrame, i: int) -> tuple[float, float]:
+    """
+    Estimate vol using only bars 0..i (no lookahead).
+    Returns (sigma_scaled, sigma_uncertainty).
+    sigma_scaled = sigma_raw * VOL_SCALE — used for both pricing and bucket
+    assignment, matching paper_test_edge.py exactly.
+    """
+    window = df15.iloc[:i]
+    if len(window) < VOL_LONG_BARS + 1:
+        return float("nan"), float("nan")
 
+    close = window["Close"].astype(float)
+    high  = window["High"].astype(float)
+    low   = window["Low"].astype(float)
+    open_ = window["Open"].astype(float)
+
+    log_ret    = np.log(close / close.shift(1)).dropna()
     vol_short  = float(log_ret.iloc[-VOL_SHORT_BARS:].std())
     vol_medium = float(log_ret.iloc[-VOL_MEDIUM_BARS:].std())
     vol_long   = float(log_ret.iloc[-VOL_LONG_BARS:].std())
 
-    cc_vol = (VOL_SHORT_WEIGHT  * vol_short
-            + VOL_MEDIUM_WEIGHT * vol_medium
-            + VOL_LONG_WEIGHT   * vol_long)
+    cc_vol = (
+        VOL_SHORT_WEIGHT  * vol_short
+        + VOL_MEDIUM_WEIGHT * vol_medium
+        + VOL_LONG_WEIGHT   * vol_long
+    )
 
     h = np.log(high  / open_).iloc[-VOL_SHORT_BARS:]
     l = np.log(low   / open_).iloc[-VOL_SHORT_BARS:]
     c = np.log(close / open_).iloc[-VOL_SHORT_BARS:]
-    gk_sq  = 0.5 * (h - l) ** 2 - (2 * math.log(2) - 1) * c ** 2
-    gk_vol = float(np.sqrt(gk_sq.clip(lower=0.0)).mean())
+    gk_sq      = 0.5 * (h - l) ** 2 - (2 * math.log(2) - 1) * c ** 2
+    gk_per_bar = np.sqrt(gk_sq.clip(lower=0.0))
+    gk_vol     = float(gk_per_bar.mean())
 
-    sigma_raw = (1.0 - GK_WEIGHT) * cc_vol + GK_WEIGHT * gk_vol
-    sigma_raw = max(sigma_raw, 1e-8)
+    sigma_raw    = (1.0 - GK_WEIGHT) * cc_vol + GK_WEIGHT * gk_vol
+    sigma_raw    = max(sigma_raw, 1e-8)
+    sigma_scaled = sigma_raw * VOL_SCALE
 
     components        = np.array([vol_short, vol_medium, vol_long, gk_vol])
     sigma_uncertainty = float((components.max() - components.min()) / 2.0)
 
-    return sigma_raw, sigma_uncertainty
+    return sigma_scaled, sigma_uncertainty
 
 
-# ── Raw pricing — no Platt, accepts explicit vol_scale ───────────────────────
+# ── Main backtest loop ────────────────────────────────────────────────────────
 
-def bs_prob_raw(
-    S: float, K: float, sigma: float, vol_scale: float
-) -> tuple[float, float]:
-    """
-    Returns (raw_prob, d2) — no Platt calibration.
-    vol_scale applied here so we can sweep it during fitting.
-    """
-    sigma_scaled = sigma * vol_scale
-    if sigma_scaled <= 0 or S <= 0 or K <= 0:
-        return float("nan"), float("nan")
-    d2       = math.log(S / K) / sigma_scaled
-    raw_prob = float(np.clip(student_t.cdf(d2, df=T_DOF), 1e-6, 1.0 - 1e-6))
-    return raw_prob, d2
+def run_backtest(df1m: pd.DataFrame, df15: pd.DataFrame) -> pd.DataFrame:
+    min_history = VOL_LONG_BARS + 1
+    rows        = []
 
+    print(f"\nRunning backtest over {len(df15) - min_history - 1} 15-min bars...")
 
-def predict_raw(
-    S: float, K: float, sigma: float, sigma_unc: float, vol_scale: float
-) -> tuple[float, float, float, float]:
-    """
-    Returns (prob, prob_low, prob_high, d2) — no Platt calibration.
-    Band uses the same sigma_unc logic as paper_test_edge.py.
-    """
-    sigma_scaled = sigma * vol_scale
-    prob, d2 = bs_prob_raw(S, K, sigma, vol_scale)
-    if math.isnan(prob):
-        return float("nan"), float("nan"), float("nan"), float("nan")
+    for i in range(min_history, len(df15) - 1):
+        bar      = df15.iloc[i]
 
-    delta     = BAND_WIDTH_VOL_FRAC * sigma_scaled + sigma_unc
-    lo_scale  = max(sigma_scaled - delta, 1e-8) / sigma if sigma > 0 else 1e-8
-    hi_scale  = (sigma_scaled + delta) / sigma if sigma > 0 else vol_scale
+        K = float(bar["Open"])
+        S_next  = float(bar["Close"])
+        outcome = 1 if S_next > K else 0
 
-    prob_lo, _ = bs_prob_raw(S, K, sigma, lo_scale)
-    prob_hi, _ = bs_prob_raw(S, K, sigma, hi_scale)
-
-    raw_low  = min(prob_lo, prob_hi)
-    raw_high = max(prob_lo, prob_hi)
-    half     = MIN_BAND_WIDTH / 2.0
-    prob_low  = float(np.clip(min(raw_low,  prob - half), 0.0, 1.0))
-    prob_high = float(np.clip(max(raw_high, prob + half), 0.0, 1.0))
-
-    return prob, prob_low, prob_high, d2
-
-
-# ── Calibrated pricing — applies fitted vol_scale + Platt ────────────────────
-
-def calibrate_prob(
-    raw_prob: float, platt_slope: float, platt_intercept: float
-) -> float:
-    lo  = float(logit(np.clip(raw_prob, 1e-6, 1.0 - 1e-6)))
-    cal = float(expit(platt_slope * lo + platt_intercept))
-    return float(np.clip(cal, 1e-6, 1.0 - 1e-6))
-
-
-def predict_calibrated(
-    S: float,
-    K: float,
-    sigma: float,
-    sigma_unc: float,
-    vol_scale: float,
-    platt_slope: float,
-    platt_intercept: float,
-) -> tuple[float, float, float]:
-    """
-    Returns (prob, prob_low, prob_high) — all calibrated.
-    Used for validate and test evaluation.
-    """
-    prob_raw, prob_low_raw, prob_high_raw, _ = predict_raw(
-        S, K, sigma, sigma_unc, vol_scale
-    )
-    if math.isnan(prob_raw):
-        return float("nan"), float("nan"), float("nan")
-
-    prob      = calibrate_prob(prob_raw,      platt_slope, platt_intercept)
-    prob_low  = calibrate_prob(prob_low_raw,  platt_slope, platt_intercept)
-    prob_high = calibrate_prob(prob_high_raw, platt_slope, platt_intercept)
-
-    # Re-enforce band ordering after calibration (monotone transform preserves
-    # order but clipping can cause edge cases)
-    half      = MIN_BAND_WIDTH / 2.0
-    prob_low  = float(np.clip(min(prob_low,  prob - half), 0.0, 1.0))
-    prob_high = float(np.clip(max(prob_high, prob + half), 0.0, 1.0))
-
-    return prob, prob_low, prob_high
-
-
-# ── Backtest loop — returns raw samples with no calibration applied ───────────
-
-def run_raw_samples(data_path: str) -> pd.DataFrame:
-    """
-    Runs the model with vol_scale=1.0 (no correction) and no Platt.
-    Returns one row per (window, offset) with raw_prob and d2 stored,
-    so fitting can be applied post-hoc without re-running the loop.
-    """
-    print(f"Loading {data_path} ...")
-    df1m = pd.read_parquet(data_path)
-
-    if df1m.index.tz is None:
-        df1m.index = df1m.index.tz_localize("UTC")
-    else:
-        df1m.index = df1m.index.tz_convert("UTC")
-
-    for col in ["Open", "High", "Low", "Close", "Volume"]:
-        if col not in df1m.columns:
-            matches = [c for c in df1m.columns if c.lower() == col.lower()]
-            if matches:
-                df1m = df1m.rename(columns={matches[0]: col})
-
-    df1m = df1m[["Open", "High", "Low", "Close", "Volume"]].copy()
-    df1m = df1m[df1m["Close"] > 0].sort_index()
-
-    print(f"1-min bars : {len(df1m):,}  ({df1m.index[0]} → {df1m.index[-1]})")
-
-    df15   = resample_to_15m(df1m)
-    df15   = df15[df15["Close"] > 0]
-    warmup = VOL_LONG_BARS + 2
-    n_windows = len(df15) - warmup
-
-    print(f"15-min bars: {len(df15):,}  (warmup={warmup}, "
-          f"usable windows={n_windows:,})")
-
-    # Compute split indices
-    train_end    = warmup + int(n_windows * TRAIN_FRAC)
-    validate_end = warmup + int(n_windows * (TRAIN_FRAC + VALIDATE_FRAC))
-
-    print(f"Split:")
-    print(f"  Train    : windows {warmup} – {train_end-1}  "
-          f"({train_end - warmup:,} windows)  "
-          f"{df15.index[warmup].date()} → {df15.index[train_end-1].date()}")
-    print(f"  Validate : windows {train_end} – {validate_end-1}  "
-          f"({validate_end - train_end:,} windows)  "
-          f"{df15.index[train_end].date()} → {df15.index[validate_end-1].date()}")
-    print(f"  Test     : windows {validate_end} – {len(df15)-1}  "
-          f"({len(df15) - validate_end:,} windows)  "
-          f"{df15.index[validate_end].date()} → {df15.index[-1].date()}")
-    print(f"Running raw model (no VOL_SCALE, no Platt)...")
-
-    results = []
-
-    for i in range(warmup, len(df15)):
-        if i < train_end:
-            split = "train"
-        elif i < validate_end:
-            split = "validate"
-        else:
-            split = "test"
-
-        history = df15.iloc[:i]
-        bar     = df15.iloc[i]
-        K       = float(bar["Open"])
-        if K <= 0:
+        sigma_scaled, sigma_unc = estimate_vol_at(df15, i)
+        if math.isnan(sigma_scaled):
             continue
 
-        final_close = float(bar["Close"])
-        yes_won     = int(final_close >= K)
+        bucket = assign_vol_bucket(sigma_scaled)
 
-        try:
-            sigma_raw, sigma_unc = estimate_vol_15m_raw(history)
-        except Exception:
-            continue
-
-        bar_start = bar.name
-
-        for offset in SAMPLE_OFFSETS:
-            sample_time = bar_start + pd.Timedelta(minutes=int(offset))
+        for offset in [3, 5, 8, 10, 12]:
+            sample_time = bar.name + pd.Timedelta(minutes=offset)
             if sample_time not in df1m.index:
                 continue
             S = float(df1m.loc[sample_time, "Close"])
             if S <= 0:
                 continue
 
-            # Raw model: vol_scale=1.0, no Platt
-            raw_prob, d2 = bs_prob_raw(S, K, sigma_raw, vol_scale=1.0)
-            if math.isnan(raw_prob):
+            remaining   = (HORIZON_MINUTES - offset) + SETTLEMENT_BUFFER_MINUTES
+            time_scale  = math.sqrt(remaining / TOTAL_MINUTES)
+            time_weight = remaining / TOTAL_MINUTES
+            sigma_eff   = sigma_scaled * time_scale
+
+            prob_above, d2 = bs_binary_prob_15m(S, K, sigma_eff, sigma_scaled)
+            if math.isnan(prob_above):
                 continue
 
-            log_SK = math.log(S / K)
+            delta_sigma = BAND_WIDTH_VOL_FRAC * sigma_eff + sigma_unc * time_scale * time_weight
+            sigma_lo    = max(sigma_eff - delta_sigma, 1e-8)
+            sigma_hi    = sigma_eff + delta_sigma
 
-            results.append({
-                "split":       split,
-                "window_idx":  i,
-                "window_start": bar_start,
-                "offset_min":  offset,
-                "S":           round(S, 2),
-                "K":           round(K, 2),
-                "final_close": round(final_close, 2),
-                "log_SK":      round(log_SK, 6),
-                "d2":          round(d2, 4),
-                "sigma_raw":   round(sigma_raw, 6),
-                "sigma_unc":   round(sigma_unc, 6),
-                "raw_prob":    round(raw_prob, 6),
-                "yes_won":     yes_won,
+            prob_lo, _ = bs_binary_prob_15m(S, K, sigma_lo, sigma_scaled)
+            prob_hi, _ = bs_binary_prob_15m(S, K, sigma_hi, sigma_scaled)
+
+            raw_low  = min(prob_lo, prob_hi)
+            raw_high = max(prob_lo, prob_hi)
+            half_min  = MIN_BAND_WIDTH / 2.0
+            prob_low  = float(np.clip(min(raw_low,  prob_above - half_min), 0.0, 1.0))
+            prob_high = float(np.clip(max(raw_high, prob_above + half_min), 0.0, 1.0))
+
+            if USE_REALIZED_SPREAD:
+                hl_frac = (float(bar["High"]) - float(bar["Low"])) / max(K, 1.0)
+                spread  = float(np.clip(hl_frac, 0.01, 0.10))
+            else:
+                spread = SYNTHETIC_SPREAD
+
+            yes_ask = float(np.clip(prob_above + spread / 2, 0.01, 0.99))
+            yes_bid = float(np.clip(prob_above - spread / 2, 0.01, 0.99))
+
+            raw_buy  = prob_low  - yes_ask
+            raw_sell = yes_bid   - prob_high
+            net_buy  = raw_buy  - fee_per_contract(yes_ask)
+            net_sell = raw_sell - fee_per_contract(yes_bid)
+
+            buy_q  = net_buy  >= MIN_NET_EDGE_BUY
+            sell_q = net_sell >= MIN_NET_EDGE_SELL
+
+            if buy_q and (not sell_q or net_buy >= net_sell):
+                decision    = "BUY YES"
+                trade_price = yes_ask
+                net_edge    = net_buy
+            elif sell_q:
+                decision    = "SELL YES"
+                trade_price = yes_bid
+                net_edge    = net_sell
+            else:
+                decision    = "PASS"
+                trade_price = float("nan")
+                net_edge    = float("nan")
+
+            if decision == "BUY YES":
+                pnl = outcome - yes_ask - fee_per_contract(yes_ask)
+            elif decision == "SELL YES":
+                pnl = (1 - outcome) - (1 - yes_bid) - fee_per_contract(yes_bid)
+            else:
+                pnl = float("nan")
+
+            rows.append({
+                "bar_time":     bar.name,
+                "offset_min":   offset,
+                "S":            S,
+                "K":            K,
+                "S_next":       S_next,
+                "outcome":      outcome,
+                "vol_bucket":   bucket,
+                "sigma_scaled": sigma_scaled,
+                "sigma_eff":    sigma_eff,
+                "d2":           d2,
+                "prob_above":   prob_above,
+                "prob_low":     prob_low,
+                "prob_high":    prob_high,
+                "yes_bid":      yes_bid,
+                "yes_ask":      yes_ask,
+                "net_buy":      net_buy,
+                "net_sell":     net_sell,
+                "decision":     decision,
+                "trade_price":  trade_price,
+                "net_edge":     net_edge,
+                "pnl":          pnl,
             })
 
-    res = pd.DataFrame(results)
-    print(f"Total samples : {len(res):,}")
-    for s in ["train", "validate", "test"]:
-        n = (res["split"] == s).sum()
-        print(f"  {s:<10}: {n:,}")
-    return res
+    df = pd.DataFrame(rows)
+    print(f"  {len(df)} samples evaluated  "
+          f"({len(df) // 5} windows × 5 offsets approx).")
+    return df
 
 
-# ── Fitting — only on train set ───────────────────────────────────────────────
+# ── Analysis ──────────────────────────────────────────────────────────────────
 
-def fit_vol_scale(train: pd.DataFrame) -> float:
-    """
-    Fit VOL_SCALE as realized_sigma / model_sigma on train set.
-    realized_sigma = std of log_SK (one 15-min log-return).
-    model_sigma    = mean of sigma_raw.
-    """
-    realized = train["log_SK"].std()
-    modelled = train["sigma_raw"].mean()
-    vol_scale = realized / modelled
-    print(f"\nFitting VOL_SCALE on train set:")
-    print(f"  Realized sigma : {realized:.6f}")
-    print(f"  Model sigma    : {modelled:.6f}")
-    print(f"  VOL_SCALE      : {vol_scale:.4f}")
-    return float(vol_scale)
+def brier_score(probs: np.ndarray, outcomes: np.ndarray) -> float:
+    return float(np.mean((probs - outcomes) ** 2))
 
 
-def fit_platt(train: pd.DataFrame, vol_scale: float) -> tuple[float, float]:
-    """
-    Fit Platt scaling on train set raw_probs after applying vol_scale.
-    vol_scale changes d2, which changes raw_prob, so we recompute
-    raw_prob at the fitted vol_scale before fitting logistic regression.
-    """
-    # Recompute raw_prob with fitted vol_scale
-    scaled_probs = []
-    for _, row in train.iterrows():
-        d2_scaled = row["d2"] / vol_scale   # d2 = log_SK/sigma_raw,
-                                             # applying vol_scale divides d2
-        p = float(np.clip(student_t.cdf(d2_scaled, df=T_DOF), 1e-6, 1-1e-6))
-        scaled_probs.append(p)
+def analyze(df: pd.DataFrame) -> None:
+    print("\n" + "=" * 60)
+    print("MODEL ACCURACY REPORT")
+    print("=" * 60)
 
-    scaled_probs = np.array(scaled_probs)
-    log_odds     = logit(scaled_probs).reshape(-1, 1)
-    y            = train["yes_won"].values.astype(float)
+    n              = len(df)
+    actual_up_rate = df["outcome"].mean()
+    print(f"\nBars evaluated   : {n}")
+    print(f"Actual UP rate   : {actual_up_rate:.1%}  (expect ~50%)")
 
-    lr = LogisticRegression(solver="lbfgs")
-    lr.fit(log_odds, y)
+    probs    = df["prob_above"].values
+    outcomes = df["outcome"].values.astype(float)
 
-    slope     = float(lr.coef_[0][0])
-    intercept = float(lr.intercept_[0])
+    bs          = brier_score(probs, outcomes)
+    bs_baseline = brier_score(np.full(n, 0.5), outcomes)
+    bs_skill    = 1.0 - bs / bs_baseline
+    print(f"\nBrier score      : {bs:.4f}  (baseline={bs_baseline:.4f}, skill={bs_skill:+.3f})")
+    print("  (skill > 0 means model beats naive; skill=1 is perfect)")
 
-    print(f"\nFitting Platt scaling on train set (after VOL_SCALE={vol_scale:.4f}):")
-    print(f"  Slope     : {slope:.4f}  (perfect=1.00)")
-    print(f"  Intercept : {intercept:.4f}  (perfect=0.00)")
-
-    return slope, intercept
-
-
-# ── Evaluation helpers ────────────────────────────────────────────────────────
-
-def apply_calibration(
-    subset: pd.DataFrame,
-    vol_scale: float,
-    platt_slope: float,
-    platt_intercept: float,
-) -> pd.DataFrame:
-    """
-    Takes a subset of raw samples and returns it with calibrated
-    prob, prob_low, prob_high columns added.
-    """
-    rows = []
-    for _, row in subset.iterrows():
-        S         = row["S"]
-        K         = row["K"]
-        sigma_raw = row["sigma_raw"]
-        sigma_unc = row["sigma_unc"]
-
-        prob, prob_low, prob_high = predict_calibrated(
-            S, K, sigma_raw, sigma_unc,
-            vol_scale, platt_slope, platt_intercept
-        )
-
-        r = row.to_dict()
-        r["prob"]      = round(prob,      4) if not math.isnan(prob) else None
-        r["prob_low"]  = round(prob_low,  4) if not math.isnan(prob) else None
-        r["prob_high"] = round(prob_high, 4) if not math.isnan(prob) else None
-        if not math.isnan(prob):
-            r["band_width"]     = round(prob_high - prob_low, 4)
-            fee_atm             = fee_per_contract(0.50)
-            r["net_buy_atm"]    = round(prob_low  - 0.50 - fee_atm, 4)
-            r["net_sell_atm"]   = round(0.50 - prob_high - fee_atm, 4)
-            r["be_buy"]         = round(prob_low  - fee_per_contract(prob_low)  - MIN_NET_EDGE_BUY,  4)
-            r["be_sell"]        = round(prob_high + fee_per_contract(prob_high) + MIN_NET_EDGE_SELL, 4)
-            r["buy_fires_atm"]  = int(r["net_buy_atm"]  >= MIN_NET_EDGE_BUY)
-            r["sell_fires_atm"] = int(r["net_sell_atm"] >= MIN_NET_EDGE_SELL)
-        rows.append(r)
-
-    return pd.DataFrame(rows).dropna(subset=["prob"])
-
-
-def cal_error(subset: pd.DataFrame) -> float:
-    edges  = [0, .10, .20, .30, .40, .50, .60, .70, .80, .90, 1.01]
-    errors = []
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        m = subset[(subset["prob"] >= lo) & (subset["prob"] < hi)]
-        if len(m) >= 20:
-            errors.append(abs(m["yes_won"].mean() - m["prob"].mean()))
-    return float(np.mean(errors)) if errors else float("nan")
-
-
-# ── Reporting ─────────────────────────────────────────────────────────────────
-
-def print_split_report(
-    label: str,
-    subset: pd.DataFrame,
-    vol_scale: float,
-    platt_slope: float,
-    platt_intercept: float,
-) -> None:
-    sep    = "=" * 65
-    edges  = [0, .10, .20, .30, .40, .50, .60, .70, .80, .90, 1.01]
-    labels = ["0–10%","10–20%","20–30%","30–40%","40–50%",
-              "50–60%","60–70%","70–80%","80–90%","90–100%"]
-
-    prob_arr   = subset["prob"].values
-    actual_arr = subset["yes_won"].values.astype(float)
-
-    brier   = float(((prob_arr - actual_arr) ** 2).mean())
-    eps     = 1e-7
-    ll      = -float((actual_arr * np.log(prob_arr + eps) +
-                      (1 - actual_arr) * np.log(1 - prob_arr + eps)).mean())
-    dir_acc = float(((prob_arr >= 0.5) == actual_arr.astype(bool)).mean())
-    mce     = cal_error(subset)
-
-    print(f"\n{sep}")
-    print(f"CALIBRATION  [{label}]  —  prob bucket vs actual YES win rate")
-    print(sep)
-    print(f"{'Bucket':<12} {'N':>7} {'Model avg':>10} {'Actual':>8} "
-          f"{'Error':>8}  Status")
-    print("-" * 65)
-    for lo, hi, lbl in zip(edges[:-1], edges[1:], labels):
-        mask = (subset["prob"] >= lo) & (subset["prob"] < hi)
-        sub  = subset[mask]
-        if len(sub) < 20:
+    # ── Calibration buckets ──
+    print("\nCalibration (predicted vs actual win rate):")
+    print(f"  {'Bucket':>12}  {'N':>6}  {'Pred':>7}  {'Actual':>7}  {'Diff':>7}")
+    bucket_edges = np.linspace(0, 1, 11)
+    for lo, hi in zip(bucket_edges[:-1], bucket_edges[1:]):
+        mask = (probs >= lo) & (probs < hi)
+        cnt  = mask.sum()
+        if cnt == 0:
             continue
-        avg_m  = sub["prob"].mean()
-        actual = sub["yes_won"].mean()
-        error  = actual - avg_m
-        status = "✓" if abs(error) < 0.05 else "⚠ off"
-        print(f"{lbl:<12} {len(sub):>7,}  {avg_m:>8.1%}  {actual:>7.1%}  "
-              f"{error:>+7.1%}   {status}")
-    print("-" * 65)
-    print(f"Mean calibration error: {mce:.2%}")
+        pred_mid = probs[mask].mean()
+        act_rate = outcomes[mask].mean()
+        diff     = act_rate - pred_mid
+        print(f"  {lo:.0%}–{hi:.0%}        {cnt:>6}  {pred_mid:>7.1%}  {act_rate:>7.1%}  {diff:>+7.1%}")
 
-    print(f"\n{sep}")
-    print(f"ACCURACY METRICS  [{label}]")
-    print(sep)
-    print(f"Brier score        : {brier:.4f}  (random=0.2500, perfect=0.0000)")
-    print(f"Log loss           : {ll:.4f}  (random=0.6931, perfect=0.0000)")
-    print(f"Direction accuracy : {dir_acc:.2%}  (random=50.00%)")
-    print(f"Mean cal. error    : {mce:.2%}")
-
-    # Platt check on this split
-    log_odds = logit(np.clip(prob_arr, 1e-6, 1-1e-6)).reshape(-1, 1)
-    lr = LogisticRegression(solver="lbfgs")
-    lr.fit(log_odds, actual_arr)
-    check_slope     = float(lr.coef_[0][0])
-    check_intercept = float(lr.intercept_[0])
-    print(f"\nPlatt check on {label}:")
-    print(f"  Slope     : {check_slope:.4f}  (1.00 = perfect, "
-          f"fitted on train was {platt_slope:.4f})")
-    print(f"  Intercept : {check_intercept:.4f}")
-    if abs(check_slope - 1.0) < 0.15:
-        print(f"  ✓  Calibration holds on {label}.")
-    else:
-        direction = "OVERCONFIDENT" if check_slope < 1.0 else "UNDERCONFIDENT"
-        print(f"  ⚠  {direction} on {label} — "
-              f"constants may need refitting on more recent data.")
-
-    # Band coverage
-    print(f"\n{sep}")
-    print(f"BAND COVERAGE  [{label}]")
-    print(sep)
-    print(f"{'Bucket':<12}  {'N':>7}  {'Width':>7}  {'True rate':>10}  "
-          f"{'Band':>20}  In band?")
-    print("-" * 70)
-    all_in = True
-    for lo, hi, lbl in zip(edges[:-1], edges[1:], labels):
-        mask = (subset["prob"] >= lo) & (subset["prob"] < hi)
-        sub  = subset[mask]
-        if len(sub) < 20:
+    # ── Calibration by vol bucket ──
+    print("\nCalibration by vol bucket:")
+    print(f"  {'Bucket':<12}  {'N':>6}  {'Brier':>7}  {'DirAcc':>8}  {'CalErr':>8}")
+    for blabel in VOL_BUCKET_LABELS:
+        sub = df[df["vol_bucket"] == blabel]
+        if len(sub) < 5:
             continue
-        avg_lo    = sub["prob_low"].mean()
-        avg_hi    = sub["prob_high"].mean()
-        true_rate = sub["yes_won"].mean()
-        width     = avg_hi - avg_lo
-        in_band   = "✓ YES" if avg_lo <= true_rate <= avg_hi else "✗ NO"
-        if "✗" in in_band:
-            all_in = False
-        print(f"{lbl:<12}  {len(sub):>7,}  {width:>6.1%}  {true_rate:>9.1%}  "
-              f"  [{avg_lo:.1%}, {avg_hi:.1%}]  {in_band}")
-    print(f"\n  Overall band coverage: {'✓ 10/10' if all_in else '⚠ NOT ALL IN BAND'}")
-
-    # Calibration by offset
-    print(f"\n{sep}")
-    print(f"CALIBRATION BY MINUTES INTO WINDOW  [{label}]")
-    print(sep)
-    print(f"{'Offset':>8} {'N':>7}  {'Brier':>7}  {'Dir acc':>8}  {'Cal err':>8}")
-    print("-" * 48)
-    subset = subset.copy()
-    subset["pred_yes"] = (subset["prob"] >= 0.5).astype(int)
-    for offset in sorted(subset["offset_min"].unique()):
-        sub = subset[subset["offset_min"] == offset]
-        b   = float(((sub["prob"] - sub["yes_won"]) ** 2).mean())
-        da  = float((sub["pred_yes"] == sub["yes_won"]).mean())
+        p  = sub["prob_above"].values
+        o  = sub["outcome"].values.astype(float)
+        b  = brier_score(p, o)
+        da = float(((p > 0.5) == (o == 1)).mean())
+        # mean calibration error across buckets with ≥5 samples
         ce_list = []
-        for lo, hi in zip(edges[:-1], edges[1:]):
-            m = sub[(sub["prob"] >= lo) & (sub["prob"] < hi)]
-            if len(m) >= 10:
-                ce_list.append(abs(m["yes_won"].mean() - m["prob"].mean()))
+        for lo, hi in zip(bucket_edges[:-1], bucket_edges[1:]):
+            m = sub[(p >= lo) & (p < hi)]
+            if len(m) >= 5:
+                ce_list.append(abs(m["outcome"].mean() - m["prob_above"].mean()))
         ce = float(np.mean(ce_list)) if ce_list else float("nan")
-        print(f"{offset:>5} min  {len(sub):>7,}  {b:>7.4f}  {da:>7.2%}  {ce:>8.2%}")
+        print(f"  {blabel:<12}  {len(sub):>6,}  {b:>7.4f}  {da:>7.2%}  {ce:>8.2%}")
 
-    # Edge simulation
-    print(f"\n{sep}")
-    print(f"EDGE SIMULATION  [{label}]  —  ATM market (mid=0.50)")
-    print(sep)
-    buy_fire  = subset["buy_fires_atm"]  == 1
-    sell_fire = subset["sell_fires_atm"] == 1
-    print(f"BUY YES  would fire: {buy_fire.sum():,} / {len(subset):,} "
-          f"({buy_fire.mean():.1%})")
-    if buy_fire.sum() > 0:
-        sub = subset[buy_fire]
-        print(f"  Win rate  : {sub['yes_won'].mean():.1%}")
-        print(f"  Avg edge  : {sub['net_buy_atm'].mean():+.2%}")
-    print(f"SELL YES would fire: {sell_fire.sum():,} / {len(subset):,} "
-          f"({sell_fire.mean():.1%})")
-    if sell_fire.sum() > 0:
-        sub = subset[sell_fire]
-        print(f"  Win rate  : {(1 - sub['yes_won']).mean():.1%}")
-        print(f"  Avg edge  : {sub['net_sell_atm'].mean():+.2%}")
+    # ── Directional accuracy ──
+    above_50  = df[df["prob_above"] > 0.50]
+    below_50  = df[df["prob_above"] <= 0.50]
+    acc_above = (above_50["outcome"] == 1).mean() if len(above_50) else float("nan")
+    acc_below = (below_50["outcome"] == 0).mean() if len(below_50) else float("nan")
+    acc_all   = ((probs > 0.50) == (outcomes == 1)).mean()
+    print(f"\nDirectional accuracy:")
+    print(f"  Overall                           : {acc_all:.1%}")
+    print(f"  When model says UP  (prob > 50%)  : {acc_above:.1%}  (n={len(above_50)})")
+    print(f"  When model says DOWN (prob ≤ 50%) : {acc_below:.1%}  (n={len(below_50)})")
+
+    # ── Edge signal stats ──
+    trades = df[df["decision"] != "PASS"].copy()
+    buys   = df[df["decision"] == "BUY YES"]
+    sells  = df[df["decision"] == "SELL YES"]
+
+    spread_label = "realized HL" if USE_REALIZED_SPREAD else f"{SYNTHETIC_SPREAD:.2f} synthetic"
+    print(f"\nEdge signal summary  (spread={spread_label}):")
+    print(f"  PASS     : {(df['decision']=='PASS').sum():>5}  ({(df['decision']=='PASS').mean():.1%})")
+    print(f"  BUY YES  : {len(buys):>5}  ({len(buys)/n:.1%})")
+    print(f"  SELL YES : {len(sells):>5}  ({len(sells)/n:.1%})")
+
+    if len(trades) > 0:
+        mean_pnl  = trades["pnl"].mean()
+        total_pnl = trades["pnl"].sum()
+        win_rate  = (trades["pnl"] > 0).mean()
+        sharpe    = (trades["pnl"].mean() / trades["pnl"].std()
+                     if trades["pnl"].std() > 0 else float("nan"))
+        print(f"\n  Trade PnL (per contract, after fees):")
+        print(f"    Mean PnL / trade : {mean_pnl:+.4f}  ({mean_pnl/CONTRACT_VALUE:+.2%} of $1)")
+        print(f"    Total PnL        : {total_pnl:+.4f}")
+        print(f"    Win rate         : {win_rate:.1%}")
+        print(f"    Sharpe (per bar) : {sharpe:.3f}")
+
+    if len(buys) > 0:
+        print(f"\n  BUY YES trades:")
+        print(f"    Mean PnL  : {buys['pnl'].mean():+.4f}")
+        print(f"    Win rate  : {(buys['pnl'] > 0).mean():.1%}")
+        print(f"    Mean edge : {buys['net_buy'].mean():+.4f}")
+
+    if len(sells) > 0:
+        print(f"\n  SELL YES trades:")
+        print(f"    Mean PnL  : {sells['pnl'].mean():+.4f}")
+        print(f"    Win rate  : {(sells['pnl'] > 0).mean():.1%}")
+        print(f"    Mean edge : {sells['net_sell'].mean():+.4f}")
+
+    if len(trades) > 10:
+        corr = trades[["net_edge", "pnl"]].corr().iloc[0, 1]
+        print(f"\n  Edge ↔ realized PnL correlation : {corr:.3f}")
+        print("  (closer to +1 means higher-edge trades actually earn more)")
+
+        # ── Calibration by offset ──
+    print("\nCalibration by offset (minutes into window):")
+    print(f"  {'Offset':>8}  {'Remaining':>10}  {'N':>6}  "
+          f"{'Brier':>7}  {'DirAcc':>8}  {'CalErr':>8}")
+    print("  " + "-" * 55)
+    for offset in sorted(df["offset_min"].unique()):
+        remaining = (HORIZON_MINUTES - offset) + SETTLEMENT_BUFFER_MINUTES
+        sub = df[df["offset_min"] == offset]
+        p   = sub["prob_above"].values
+        o   = sub["outcome"].values.astype(float)
+        b   = brier_score(p, o)
+        da  = float(((p > 0.5) == (o == 1)).mean())
+        ce_list = []
+        for lo, hi in zip(bucket_edges[:-1], bucket_edges[1:]):
+            m = sub[(p >= lo) & (p < hi)]
+            if len(m) >= 5:
+                ce_list.append(abs(m["outcome"].mean() - m["prob_above"].mean()))
+        ce = float(np.mean(ce_list)) if ce_list else float("nan")
+        print(f"  {offset:>5} min  {remaining:>7.0f} min rem  "
+              f"{len(sub):>6,}  {b:>7.4f}  {da:>7.2%}  {ce:>8.2%}")
+    print("\n" + "=" * 60)
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# ── Plot ──────────────────────────────────────────────────────────────────────
+
+def plot_calibration(df: pd.DataFrame, out_path: str = "backtest_calibration.png") -> None:
+    probs    = df["prob_above"].values
+    outcomes = df["outcome"].values.astype(float)
+
+    edges             = np.linspace(0, 1, 11)
+    mids, act, counts = [], [], []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        mask = (probs >= lo) & (probs < hi)
+        cnt  = mask.sum()
+        if cnt == 0:
+            continue
+        mids.append(probs[mask].mean())
+        act.append(outcomes[mask].mean())
+        counts.append(cnt)
+
+    mids   = np.array(mids)
+    act    = np.array(act)
+    counts = np.array(counts)
+
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    fig.suptitle("BTC 15-min Binary Model Backtest", fontsize=14, fontweight="bold")
+
+    # Panel 1: Calibration curve
+    ax = axes[0]
+    ax.scatter(mids, act, s=counts / counts.max() * 400 + 30,
+               c=counts, cmap="Blues", edgecolors="navy", zorder=3)
+    ax.plot([0, 1], [0, 1], "r--", lw=1.5, label="Perfect calibration")
+    ax.set_xlabel("Predicted probability")
+    ax.set_ylabel("Actual win rate")
+    ax.set_title("Calibration Curve\n(bubble size = # bars)")
+    ax.legend()
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.grid(alpha=0.3)
+
+    # Panel 2: Prob distribution coloured by vol bucket
+    ax = axes[1]
+    colors = ["#4e79a7", "#f28e2b", "#59a14f", "#e15759", "#76b7b2"]
+    for blabel, col in zip(VOL_BUCKET_LABELS, colors):
+        sub = df[df["vol_bucket"] == blabel]["prob_above"]
+        if len(sub) > 0:
+            ax.hist(sub, bins=30, alpha=0.6, color=col, label=blabel, edgecolor="white")
+    ax.axvline(0.5, color="red", linestyle="--", label="50%")
+    ax.set_xlabel("Predicted probability")
+    ax.set_ylabel("Count")
+    ax.set_title("Probability Distribution by Vol Bucket")
+    ax.legend(fontsize=7)
+    ax.grid(alpha=0.3)
+
+    # Panel 3: Cumulative PnL on trades
+    trades = df[df["decision"] != "PASS"].copy()
+    ax     = axes[2]
+    if len(trades) > 0:
+        trades  = trades.sort_values("bar_time")
+        cum_pnl = trades["pnl"].cumsum().values
+        ax.plot(range(len(cum_pnl)), cum_pnl, color="green", lw=1.5)
+        ax.axhline(0, color="black", linestyle="--", lw=0.8)
+        ax.fill_between(range(len(cum_pnl)), cum_pnl, 0,
+                        where=(np.array(cum_pnl) >= 0), alpha=0.2, color="green")
+        ax.fill_between(range(len(cum_pnl)), cum_pnl, 0,
+                        where=(np.array(cum_pnl) <  0), alpha=0.2, color="red")
+        ax.set_xlabel("Trade #")
+        ax.set_ylabel("Cumulative PnL ($)")
+        spread_label = "realized HL" if USE_REALIZED_SPREAD else f"synthetic {SYNTHETIC_SPREAD:.2f}"
+        ax.set_title(f"Cumulative PnL on Signaled Trades\n(n={len(trades)}, spread={spread_label})")
+        ax.grid(alpha=0.3)
+    else:
+        ax.text(0.5, 0.5, "No trades signaled", ha="center", va="center",
+                transform=ax.transAxes, fontsize=12)
+        ax.set_title("Cumulative PnL")
+
+    plt.tight_layout()
+    plt.savefig(out_path, dpi=150)
+    print(f"\nCalibration plot saved → {out_path}")
+
+
+# ── Entry point ───────────────────────────────────────────────────────────────
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Proper temporal train/validate/test backtest"
-    )
-    parser.add_argument("--data", default=str(DEFAULT_DATA))
-    parser.add_argument("--out",  default=str(DEFAULT_OUT))
-    args = parser.parse_args()
-
-    # 1. Run raw model on all windows
-    raw = run_raw_samples(args.data)
-
-    train_raw    = raw[raw["split"] == "train"].copy()
-    validate_raw = raw[raw["split"] == "validate"].copy()
-    test_raw     = raw[raw["split"] == "test"].copy()
-
-    # 2. Fit VOL_SCALE on train only
-    vol_scale = fit_vol_scale(train_raw)
-
-    # 3. Fit Platt on train only (using fitted vol_scale)
-    platt_slope, platt_intercept = fit_platt(train_raw, vol_scale)
-
-    print(f"\n{'='*65}")
-    print("FITTED CONSTANTS  —  paste into paper_test_edge.py")
-    print(f"{'='*65}")
-    print(f"  VOL_SCALE       = {vol_scale:.4f}")
-    print(f"  PLATT_SLOPE     = {platt_slope:.4f}")
-    print(f"  PLATT_INTERCEPT = {platt_intercept:.4f}")
-
-    # 4. Apply calibration to all three splits
-    print(f"\nApplying calibration to all splits...")
-    train_cal    = apply_calibration(train_raw,    vol_scale, platt_slope, platt_intercept)
-    validate_cal = apply_calibration(validate_raw, vol_scale, platt_slope, platt_intercept)
-    test_cal     = apply_calibration(test_raw,     vol_scale, platt_slope, platt_intercept)
-
-    # 5. Report on all three — train shows in-sample, validate and test are honest
-    print_split_report("TRAIN — in-sample, expect good",
-                       train_cal, vol_scale, platt_slope, platt_intercept)
-    print_split_report("VALIDATE — out-of-sample, fitting target",
-                       validate_cal, vol_scale, platt_slope, platt_intercept)
-    print_split_report("TEST — out-of-sample, never touched during fitting",
-                       test_cal, vol_scale, platt_slope, platt_intercept)
-
-    # 6. Vol calibration on test only
-    sep = "=" * 65
-    print(f"\n{sep}")
-    print("VOL CALIBRATION  —  test set only (post VOL_SCALE)")
-    print(sep)
-    print(f"  (sigma shown is post-VOL_SCALE={vol_scale:.4f})")
-    test_cal["sigma_scaled"] = test_cal["sigma_raw"] * vol_scale
-    test_cal["vol_bucket"]   = pd.qcut(
-        test_cal["sigma_scaled"], q=5,
-        labels=["very low","low","medium","high","very high"]
-    )
-    vg = test_cal.groupby("vol_bucket", observed=True).agg(
-        n         = ("sigma_scaled", "count"),
-        model_sig = ("sigma_scaled", "mean"),
-        real_sig  = ("log_SK",       "std"),
-    ).dropna()
-    vg["ratio"] = vg["real_sig"] / vg["model_sig"]
-    print(f"{'Vol bucket':<22}  {'N':>6}  {'Model σ':>8}  "
-          f"{'Realized σ':>10}  {'Ratio':>7}")
-    print("-" * 60)
-    for idx, row in vg.iterrows():
-        flag = " ✓" if 0.8 <= row["ratio"] <= 1.2 else " ⚠"
-        print(f"{str(idx):<22}  {int(row['n']):>6,}  {row['model_sig']:>8.5f}  "
-              f"{row['real_sig']:>10.5f}  {row['ratio']:>7.3f}{flag}")
-    overall = test_cal["log_SK"].std() / test_cal["sigma_scaled"].mean()
-    print("-" * 60)
-    print(f"{'Overall':<22}  {len(test_cal):>6,}  "
-          f"{test_cal['sigma_scaled'].mean():>8.5f}  "
-          f"{test_cal['log_SK'].std():>10.5f}  {overall:>7.3f}")
-    if abs(overall - 1.0) <= 0.1:
-        print(f"\n✓  Vol calibration holds on test set.")
+    # in main(), replace the Tiingo fetch with:
+    df1m = pd.read_parquet("data/raw/btc_1m.parquet")
+    if df1m.index.tz is None:
+        df1m.index = df1m.index.tz_localize("UTC")
     else:
-        print(f"\n⚠  Vol ratio on test = {overall:.3f}. "
-              f"Suggested VOL_SCALE = {vol_scale * overall:.4f}")
+        df1m.index = df1m.index.tz_convert("UTC")
+    df15 = resample_to_15m(df1m)
+    df   = run_backtest(df1m, df15)
+    csv_path = "backtest_results.csv"
+    df.to_csv(csv_path, index=False)
+    print(f"Results saved → {csv_path}")
 
-    # 7. Summary
-    print(f"\n{sep}")
-    print("SUMMARY")
-    print(sep)
-    for label, subset in [("Train", train_cal),
-                           ("Validate", validate_cal),
-                           ("Test", test_cal)]:
-        p   = subset["prob"].values
-        a   = subset["yes_won"].values.astype(float)
-        b   = float(((p - a) ** 2).mean())
-        da  = float(((p >= 0.5) == a.astype(bool)).mean())
-        mce = cal_error(subset)
-        print(f"  {label:<10}: N={len(subset):>6,}  "
-              f"Brier={b:.4f}  DirAcc={da:.2%}  CalErr={mce:.2%}")
-
-    print(f"\n  VOL_SCALE       = {vol_scale:.4f}")
-    print(f"  PLATT_SLOPE     = {platt_slope:.4f}")
-    print(f"  PLATT_INTERCEPT = {platt_intercept:.4f}")
-    print(f"\n  ⚠  Use TEST numbers as your honest performance estimate.")
-    print(f"     Train numbers are in-sample and will be optimistic.")
-
-    # 8. Save full results
-    full = pd.concat([train_cal, validate_cal, test_cal], ignore_index=True)
-    out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    full.to_csv(out_path, index=False)
-    print(f"\nResults saved → {out_path}")
+    analyze(df)
+    plot_calibration(df, out_path="backtest_calibration.png")
 
 
 if __name__ == "__main__":
