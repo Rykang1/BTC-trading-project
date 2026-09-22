@@ -96,15 +96,15 @@ T_DOF = 5
 # (ratio = realized/model = 0.884). Multiplying by VOL_SCALE brings
 # sigma down to match realized, increasing d2 magnitude and pushing
 # probabilities away from 50% — correcting the underconfidence.
-VOL_SCALE = 0.8685
+VOL_SCALE = 0.8683
 
 # Platt calibration — fitted on 88,540 backtest samples.
 # Slope 1.9068 >> 1.0 confirms model was underconfident after vol fix alone.
 # Applying this as a post-processing step on top of VOL_SCALE gives
 # a well-calibrated final probability.
 # Re-fit these constants whenever you re-run the backtest with new data.
-PLATT_SLOPE     =  1.7041
-PLATT_INTERCEPT = 0.0095
+PLATT_SLOPE     =  1.2395
+PLATT_INTERCEPT = 0.0047
 
 # Vol windows in 15-min bars.
 #   SHORT  =  4 bars ≈  1 hour
