@@ -1,0 +1,1405 @@
+[2026-09-22 14:11:31 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:11:31 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:11:31 UTC] =================================================================
+[2026-09-22 14:11:31 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:11:31 UTC] Portfolio : $50.65
+[2026-09-22 14:11:31 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:11:31 UTC] =================================================================
+[2026-09-22 14:11:31 UTC] 
+[14:11:31 UTC] Window 14:01–14:14 UTC
+  STRIKE candidates: {'floor_strike': 86322.34}
+  STRIKE using field='floor_strike' value=86322.34
+  BID/ASK: yes_bid_dollars='0.2700'  yes_ask_dollars='0.2800'  → yes_bid=0.27  yes_ask=0.28
+  YFINANCE: fetched 3729 bars  latest=2026-09-22 14:10 UTC
+  PRICE: BTC=86222.13  bar_time=14:10 UTC  age=92s
+  MARKET: ticker=KXBTC15M-26SEP221015-15  strike=86322.34  BTC=86222.13  T_close=3.5m  T_settle=4.5m
+  VOL 15m: short=0.00387  medium=0.00209  long=0.00210  gk=0.00268
+  VOL 15m: raw=0.00286  scaled=0.00249  uncertainty=±0.00089
+  MODEL: time_scale=0.529  sigma_15m=0.00249  sigma_eff=0.00132
+  MODEL: d2=-0.8830  sigma_15m=0.00249  delta=0.00020
+  MODEL: prob=0.0945  raw_band=[0.0657, 0.1227]  final_band=[0.0657, 0.1227]
+  EDGE: raw_buy=-0.2143  net_buy=-0.2343  raw_sell=+0.1473  net_sell=+0.1273
+[2026-09-22 14:11:31 UTC]   SIGNAL: PASS  prob=9.4%  reason=No edge: buy -23.43% (need 5%), sell +12.73% (need 13%).
+[2026-09-22 14:12:02 UTC] 
+[14:12:02 UTC] Window 14:01–14:14 UTC
+  STRIKE candidates: {'floor_strike': 86322.34}
+  STRIKE using field='floor_strike' value=86322.34
+  BID/ASK: yes_bid_dollars='0.3800'  yes_ask_dollars='0.3900'  → yes_bid=0.38  yes_ask=0.39
+  YFINANCE: fetched 3730 bars  latest=2026-09-22 14:11 UTC
+  PRICE: BTC=86273.97  bar_time=14:11 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221015-15  strike=86322.34  BTC=86273.97  T_close=3.0m  T_settle=4.0m
+  VOL 15m: short=0.00379  medium=0.00207  long=0.00210  gk=0.00271
+  VOL 15m: raw=0.00285  scaled=0.00247  uncertainty=±0.00086
+  MODEL: time_scale=0.498  sigma_15m=0.00247  sigma_eff=0.00123
+  MODEL: d2=-0.4553  sigma_15m=0.00247  delta=0.00017
+  MODEL: prob=0.2375  raw_band=[0.2056, 0.2639]  final_band=[0.2056, 0.2639]
+  EDGE: raw_buy=-0.1844  net_buy=-0.2044  raw_sell=+0.1161  net_sell=+0.0961
+[2026-09-22 14:12:02 UTC]   SIGNAL: PASS  prob=23.7%  reason=No edge: buy -20.44% (need 5%), sell +9.61% (need 13%).
+[2026-09-22 14:13:02 UTC] 
+[14:13:02 UTC] Window 14:01–14:14 UTC
+  STRIKE candidates: {'floor_strike': 86322.34}
+  STRIKE using field='floor_strike' value=86322.34
+  BID/ASK: yes_bid_dollars='0.4600'  yes_ask_dollars='0.4700'  → yes_bid=0.46  yes_ask=0.47
+  YFINANCE: fetched 3731 bars  latest=2026-09-22 14:12 UTC
+  PRICE: BTC=86314.52  bar_time=14:12 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221015-15  strike=86322.34  BTC=86314.52  T_close=2.0m  T_settle=3.0m
+  VOL 15m: short=0.00375  medium=0.00206  long=0.00209  gk=0.00272
+  VOL 15m: raw=0.00284  scaled=0.00246  uncertainty=±0.00084
+  MODEL: time_scale=0.431  sigma_15m=0.00246  sigma_eff=0.00106
+  MODEL: d2=-0.0854  sigma_15m=0.00246  delta=0.00012
+  MODEL: prob=0.4473  raw_band=[0.4403, 0.4529]  final_band=[0.4223, 0.4723]
+  EDGE: raw_buy=-0.0477  net_buy=-0.0677  raw_sell=-0.0123  net_sell=-0.0323
+[2026-09-22 14:13:02 UTC]   SIGNAL: PASS  prob=44.7%  reason=No edge: buy -6.77% (need 5%), sell -3.23% (need 13%).
+[2026-09-22 14:14:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-22 14:15:02 UTC]   Outside window (opens 14:16 UTC)  | position open: False
+[2026-09-22 14:16:02 UTC]   Outside window (opens 14:16 UTC)  | position open: False
+[2026-09-22 14:17:02 UTC] 
+[14:17:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.3600'  yes_ask_dollars='0.3700'  → yes_bid=0.36  yes_ask=0.37
+  YFINANCE: fetched 3735 bars  latest=2026-09-22 14:16 UTC
+  PRICE: BTC=86239.02  bar_time=14:16 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86239.02  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00274  medium=0.00201  long=0.00209  gk=0.00265
+  VOL 15m: raw=0.00250  scaled=0.00217  uncertainty=±0.00037
+  MODEL: time_scale=0.934  sigma_15m=0.00217  sigma_eff=0.00203
+  MODEL: d2=-0.5550  sigma_15m=0.00217  delta=0.00040
+  MODEL: prob=0.1942  raw_band=[0.1452, 0.2336]  final_band=[0.1452, 0.2336]
+  EDGE: raw_buy=-0.2248  net_buy=-0.2448  raw_sell=+0.1264  net_sell=+0.1064
+[2026-09-22 14:17:02 UTC]   SIGNAL: PASS  prob=19.4%  reason=No edge: buy -24.48% (need 5%), sell +10.64% (need 13%).
+[2026-09-22 14:18:02 UTC] 
+[14:18:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.2800'  yes_ask_dollars='0.2900'  → yes_bid=0.28  yes_ask=0.29
+  YFINANCE: fetched 3736 bars  latest=2026-09-22 14:17 UTC
+  PRICE: BTC=86202.06  bar_time=14:17 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86202.06  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00288  medium=0.00203  long=0.00210  gk=0.00270
+  VOL 15m: raw=0.00256  scaled=0.00222  uncertainty=±0.00043
+  MODEL: time_scale=0.900  sigma_15m=0.00222  sigma_eff=0.00200
+  MODEL: d2=-0.7758  sigma_15m=0.00222  delta=0.00041
+  MODEL: prob=0.1205  raw_band=[0.0762, 0.1610]  final_band=[0.0762, 0.1610]
+  EDGE: raw_buy=-0.2138  net_buy=-0.2338  raw_sell=+0.1190  net_sell=+0.0990
+[2026-09-22 14:18:02 UTC]   SIGNAL: PASS  prob=12.0%  reason=No edge: buy -23.38% (need 5%), sell +9.90% (need 13%).
+[2026-09-22 14:19:02 UTC] 
+[14:19:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.1800'  yes_ask_dollars='0.1900'  → yes_bid=0.18  yes_ask=0.19
+  YFINANCE: fetched 3737 bars  latest=2026-09-22 14:18 UTC
+  PRICE: BTC=86135.22  bar_time=14:18 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86135.22  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00316  medium=0.00208  long=0.00211  gk=0.00277
+  VOL 15m: raw=0.00268  scaled=0.00233  uncertainty=±0.00054
+  MODEL: time_scale=0.865  sigma_15m=0.00233  sigma_eff=0.00202
+  MODEL: d2=-1.1551  sigma_15m=0.00233  delta=0.00045
+  MODEL: prob=0.0500  raw_band=[0.0228, 0.0819]  final_band=[0.0228, 0.0819]
+  EDGE: raw_buy=-0.1672  net_buy=-0.1872  raw_sell=+0.0981  net_sell=+0.0781
+[2026-09-22 14:19:02 UTC]   SIGNAL: PASS  prob=5.0%  reason=No edge: buy -18.72% (need 5%), sell +7.81% (need 13%).
+[2026-09-22 14:20:02 UTC] 
+[14:20:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.1500'  yes_ask_dollars='0.1600'  → yes_bid=0.15  yes_ask=0.16
+  YFINANCE: fetched 3738 bars  latest=2026-09-22 14:19 UTC
+  PRICE: BTC=86118.65  bar_time=14:19 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86118.65  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00323  medium=0.00210  long=0.00212  gk=0.00279
+  VOL 15m: raw=0.00272  scaled=0.00236  uncertainty=±0.00057
+  MODEL: time_scale=0.828  sigma_15m=0.00236  sigma_eff=0.00195
+  MODEL: d2=-1.2896  sigma_15m=0.00236  delta=0.00042
+  MODEL: prob=0.0363  raw_band=[0.0158, 0.0623]  final_band=[0.0113, 0.0623]
+  EDGE: raw_buy=-0.1487  net_buy=-0.1587  raw_sell=+0.0877  net_sell=+0.0777
+[2026-09-22 14:20:02 UTC]   SIGNAL: PASS  prob=3.6%  reason=No edge: buy -15.87% (need 5%), sell +7.77% (need 13%).
+[2026-09-22 14:20:37 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:20:37 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:20:37 UTC] =================================================================
+[2026-09-22 14:20:37 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:20:37 UTC] Portfolio : $50.65
+[2026-09-22 14:20:37 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:20:37 UTC] =================================================================
+[2026-09-22 14:20:38 UTC] 
+[14:20:38 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.1100'  yes_ask_dollars='0.1200'  → yes_bid=0.11  yes_ask=0.12
+  YFINANCE: fetched 3738 bars  latest=2026-09-22 14:19 UTC
+  PRICE: BTC=86118.65  bar_time=14:19 UTC  age=98s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86118.65  T_close=9.4m  T_settle=10.4m
+  VOL 15m: short=0.00323  medium=0.00210  long=0.00212  gk=0.00279
+  VOL 15m: raw=0.00272  scaled=0.00236  uncertainty=±0.00057
+  MODEL: time_scale=0.805  sigma_15m=0.00236  sigma_eff=0.00190
+  MODEL: d2=-1.3264  sigma_15m=0.00236  delta=0.00039
+  MODEL: prob=0.0333  raw_band=[0.0148, 0.0569]  final_band=[0.0083, 0.0583]
+  EDGE: raw_buy=-0.1117  net_buy=-0.1217  raw_sell=+0.0517  net_sell=+0.0417
+[2026-09-22 14:20:38 UTC]   SIGNAL: PASS  prob=3.3%  reason=No edge: buy -12.17% (need 5%), sell +4.17% (need 13%).
+[2026-09-22 14:21:02 UTC] 
+[14:21:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.1100'  yes_ask_dollars='0.1200'  → yes_bid=0.11  yes_ask=0.12
+  YFINANCE: fetched 3739 bars  latest=2026-09-22 14:20 UTC
+  PRICE: BTC=86132.49  bar_time=14:20 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86132.49  T_close=9.0m  T_settle=10.0m
+  VOL 15m: short=0.00317  medium=0.00209  long=0.00212  gk=0.00282
+  VOL 15m: raw=0.00271  scaled=0.00235  uncertainty=±0.00054
+  MODEL: time_scale=0.789  sigma_15m=0.00235  sigma_eff=0.00186
+  MODEL: d2=-1.2713  sigma_15m=0.00235  delta=0.00036
+  MODEL: prob=0.0379  raw_band=[0.0184, 0.0618]  final_band=[0.0129, 0.0629]
+  EDGE: raw_buy=-0.1071  net_buy=-0.1171  raw_sell=+0.0471  net_sell=+0.0371
+[2026-09-22 14:21:02 UTC]   SIGNAL: PASS  prob=3.8%  reason=No edge: buy -11.71% (need 5%), sell +3.71% (need 13%).
+[2026-09-22 14:21:43 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:21:43 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:21:43 UTC] =================================================================
+[2026-09-22 14:21:43 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:21:43 UTC] Portfolio : $50.65
+[2026-09-22 14:21:43 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:21:43 UTC] =================================================================
+[2026-09-22 14:21:43 UTC] 
+[14:21:43 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0910'  yes_ask_dollars='0.0920'  → yes_bid=0.091  yes_ask=0.092
+  YFINANCE: fetched 3739 bars  latest=2026-09-22 14:20 UTC
+  PRICE: BTC=86132.49  bar_time=14:20 UTC  age=104s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86132.49  T_close=8.3m  T_settle=9.3m
+  VOL 15m: short=0.00317  medium=0.00209  long=0.00212  gk=0.00287
+  VOL 15m: raw=0.00273  scaled=0.00237  uncertainty=±0.00054
+  MODEL: time_scale=0.761  sigma_15m=0.00237  sigma_eff=0.00180
+  MODEL: d2=-1.3078  sigma_15m=0.00237  delta=0.00033
+  MODEL: prob=0.0348  raw_band=[0.0174, 0.0561]  final_band=[0.0098, 0.0598]
+  EDGE: raw_buy=-0.0822  net_buy=-0.0922  raw_sell=+0.0312  net_sell=+0.0212
+[2026-09-22 14:21:43 UTC]   SIGNAL: PASS  prob=3.5%  reason=No edge: buy -9.22% (need 5%), sell +2.12% (need 13%).
+[2026-09-22 14:22:02 UTC] 
+[14:22:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0910'  yes_ask_dollars='0.0920'  → yes_bid=0.091  yes_ask=0.092
+  YFINANCE: fetched 3740 bars  latest=2026-09-22 14:21 UTC
+  PRICE: BTC=86171.54  bar_time=14:21 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86171.54  T_close=8.0m  T_settle=9.0m
+  VOL 15m: short=0.00301  medium=0.00205  long=0.00211  gk=0.00292
+  VOL 15m: raw=0.00269  scaled=0.00234  uncertainty=±0.00048
+  MODEL: time_scale=0.749  sigma_15m=0.00234  sigma_eff=0.00175
+  MODEL: d2=-1.0891  sigma_15m=0.00234  delta=0.00029
+  MODEL: prob=0.0584  raw_band=[0.0352, 0.0837]  final_band=[0.0334, 0.0837]
+  EDGE: raw_buy=-0.0586  net_buy=-0.0686  raw_sell=+0.0073  net_sell=-0.0027
+[2026-09-22 14:22:02 UTC]   SIGNAL: PASS  prob=5.8%  reason=No edge: buy -6.86% (need 5%), sell -0.27% (need 13%).
+[2026-09-22 14:23:02 UTC] 
+[14:23:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0970'  yes_ask_dollars='0.0980'  → yes_bid=0.097  yes_ask=0.098
+  YFINANCE: fetched 3741 bars  latest=2026-09-22 14:22 UTC
+  PRICE: BTC=86125.40  bar_time=14:22 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86125.40  T_close=7.0m  T_settle=8.0m
+  VOL 15m: short=0.00320  medium=0.00209  long=0.00212  gk=0.00295
+  VOL 15m: raw=0.00277  scaled=0.00241  uncertainty=±0.00055
+  MODEL: time_scale=0.706  sigma_15m=0.00241  sigma_eff=0.00170
+  MODEL: d2=-1.4387  sigma_15m=0.00241  delta=0.00028
+  MODEL: prob=0.0255  raw_band=[0.0130, 0.0413]  final_band=[0.0005, 0.0505]
+  EDGE: raw_buy=-0.0975  net_buy=-0.1075  raw_sell=+0.0465  net_sell=+0.0365
+[2026-09-22 14:23:02 UTC]   SIGNAL: PASS  prob=2.5%  reason=No edge: buy -10.75% (need 5%), sell +3.65% (need 13%).
+[2026-09-22 14:24:02 UTC] 
+[14:24:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0660'  yes_ask_dollars='0.0670'  → yes_bid=0.066  yes_ask=0.067
+  YFINANCE: fetched 3742 bars  latest=2026-09-22 14:23 UTC
+  PRICE: BTC=86157.55  bar_time=14:23 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86157.55  T_close=6.0m  T_settle=7.0m
+  VOL 15m: short=0.00306  medium=0.00206  long=0.00211  gk=0.00299
+  VOL 15m: raw=0.00274  scaled=0.00238  uncertainty=±0.00050
+  MODEL: time_scale=0.660  sigma_15m=0.00238  sigma_eff=0.00157
+  MODEL: d2=-1.3186  sigma_15m=0.00238  delta=0.00022
+  MODEL: prob=0.0339  raw_band=[0.0202, 0.0500]  final_band=[0.0089, 0.0589]
+  EDGE: raw_buy=-0.0581  net_buy=-0.0681  raw_sell=+0.0071  net_sell=-0.0029
+[2026-09-22 14:24:02 UTC]   SIGNAL: PASS  prob=3.4%  reason=No edge: buy -6.81% (need 5%), sell -0.29% (need 13%).
+[2026-09-22 14:25:02 UTC] 
+[14:25:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0500'  yes_ask_dollars='0.0510'  → yes_bid=0.05  yes_ask=0.051
+  YFINANCE: fetched 3743 bars  latest=2026-09-22 14:24 UTC
+  PRICE: BTC=86135.69  bar_time=14:24 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86135.69  T_close=5.0m  T_settle=6.0m
+  VOL 15m: short=0.00316  medium=0.00208  long=0.00211  gk=0.00296
+  VOL 15m: raw=0.00276  scaled=0.00240  uncertainty=±0.00054
+  MODEL: time_scale=0.611  sigma_15m=0.00240  sigma_eff=0.00146
+  MODEL: d2=-1.5869  sigma_15m=0.00240  delta=0.00020
+  MODEL: prob=0.0179  raw_band=[0.0101, 0.0279]  final_band=[0.0000, 0.0429]
+  EDGE: raw_buy=-0.0510  net_buy=-0.0610  raw_sell=+0.0071  net_sell=-0.0029
+[2026-09-22 14:25:02 UTC]   SIGNAL: PASS  prob=1.8%  reason=No edge: buy -6.10% (need 5%), sell -0.29% (need 13%).
+[2026-09-22 14:26:02 UTC] 
+[14:26:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0260'  yes_ask_dollars='0.0270'  → yes_bid=0.026  yes_ask=0.027
+  YFINANCE: fetched 3744 bars  latest=2026-09-22 14:25 UTC
+  PRICE: BTC=86115.16  bar_time=14:25 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86115.16  T_close=4.0m  T_settle=5.0m
+  VOL 15m: short=0.00325  medium=0.00210  long=0.00212  gk=0.00293
+  VOL 15m: raw=0.00278  scaled=0.00241  uncertainty=±0.00057
+  MODEL: time_scale=0.557  sigma_15m=0.00241  sigma_eff=0.00135
+  MODEL: d2=-1.9041  sigma_15m=0.00241  delta=0.00017
+  MODEL: prob=0.0086  raw_band=[0.0047, 0.0139]  final_band=[0.0000, 0.0336]
+  EDGE: raw_buy=-0.0270  net_buy=-0.0370  raw_sell=-0.0076  net_sell=-0.0176
+[2026-09-22 14:26:02 UTC]   SIGNAL: PASS  prob=0.9%  reason=No edge: buy -3.70% (need 5%), sell -1.76% (need 13%).
+[2026-09-22 14:27:02 UTC] 
+[14:27:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0110'  yes_ask_dollars='0.0120'  → yes_bid=0.011  yes_ask=0.012
+  YFINANCE: fetched 3745 bars  latest=2026-09-22 14:26 UTC
+  PRICE: BTC=86053.03  bar_time=14:26 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86053.03  T_close=3.0m  T_settle=4.0m
+  VOL 15m: short=0.00353  medium=0.00217  long=0.00214  gk=0.00285
+  VOL 15m: raw=0.00285  scaled=0.00247  uncertainty=±0.00069
+  MODEL: time_scale=0.498  sigma_15m=0.00247  sigma_eff=0.00123
+  MODEL: d2=-2.6652  sigma_15m=0.00247  delta=0.00015
+  MODEL: prob=0.0016  raw_band=[0.0008, 0.0029]  final_band=[0.0000, 0.0266]
+  EDGE: raw_buy=-0.0120  net_buy=-0.0220  raw_sell=-0.0156  net_sell=-0.0256
+[2026-09-22 14:27:02 UTC]   SIGNAL: PASS  prob=0.2%  reason=No edge: buy -2.20% (need 5%), sell -2.56% (need 13%).
+[2026-09-22 14:28:02 UTC] 
+[14:28:02 UTC] Window 14:16–14:29 UTC
+  STRIKE candidates: {'floor_strike': 86336.02}
+  STRIKE using field='floor_strike' value=86336.02
+  BID/ASK: yes_bid_dollars='0.0030'  yes_ask_dollars='0.0040'  → yes_bid=0.003  yes_ask=0.004
+  YFINANCE: fetched 3746 bars  latest=2026-09-22 14:27 UTC
+  PRICE: BTC=86052.56  bar_time=14:27 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221030-30  strike=86336.02  BTC=86052.56  T_close=2.0m  T_settle=3.0m
+  VOL 15m: short=0.00353  medium=0.00217  long=0.00214  gk=0.00291
+  VOL 15m: raw=0.00287  scaled=0.00249  uncertainty=±0.00069
+  MODEL: time_scale=0.431  sigma_15m=0.00249  sigma_eff=0.00107
+  MODEL: d2=-3.0629  sigma_15m=0.00249  delta=0.00011
+  MODEL: prob=0.0007  raw_band=[0.0004, 0.0013]  final_band=[0.0000, 0.0257]
+  EDGE: raw_buy=-0.0040  net_buy=-0.0140  raw_sell=-0.0227  net_sell=-0.0327
+[2026-09-22 14:28:02 UTC]   SIGNAL: PASS  prob=0.1%  reason=No edge: buy -1.40% (need 5%), sell -3.27% (need 13%).
+[2026-09-22 14:29:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-22 14:30:02 UTC]   Outside window (opens 14:31 UTC)  | position open: False
+[2026-09-22 14:31:02 UTC]   Outside window (opens 14:31 UTC)  | position open: False
+[2026-09-22 14:32:02 UTC] 
+[14:32:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.3000'  yes_ask_dollars='0.3100'  → yes_bid=0.3  yes_ask=0.31
+  YFINANCE: fetched 3750 bars  latest=2026-09-22 14:31 UTC
+  PRICE: BTC=85848.28  bar_time=14:31 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85848.28  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00410  medium=0.00237  long=0.00220  gk=0.00207
+  VOL 15m: raw=0.00275  scaled=0.00239  uncertainty=±0.00102
+  MODEL: time_scale=0.934  sigma_15m=0.00239  sigma_eff=0.00223
+  MODEL: d2=-0.6584  sigma_15m=0.00239  delta=0.00094
+  MODEL: prob=0.1560  raw_band=[0.0520, 0.2338]  final_band=[0.0520, 0.2338]
+  EDGE: raw_buy=-0.2580  net_buy=-0.2780  raw_sell=+0.0662  net_sell=+0.0462
+[2026-09-22 14:32:02 UTC]   SIGNAL: PASS  prob=15.6%  reason=No edge: buy -27.80% (need 5%), sell +4.62% (need 13%).
+[2026-09-22 14:33:02 UTC] 
+[14:33:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.1700'  yes_ask_dollars='0.1800'  → yes_bid=0.17  yes_ask=0.18
+  YFINANCE: fetched 3751 bars  latest=2026-09-22 14:32 UTC
+  PRICE: BTC=85728.97  bar_time=14:32 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85728.97  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00424  medium=0.00243  long=0.00223  gk=0.00214
+  VOL 15m: raw=0.00283  scaled=0.00246  uncertainty=±0.00105
+  MODEL: time_scale=0.900  sigma_15m=0.00246  sigma_eff=0.00221
+  MODEL: d2=-1.2913  sigma_15m=0.00246  delta=0.00088
+  MODEL: prob=0.0362  raw_band=[0.0050, 0.0858]  final_band=[0.0050, 0.0858]
+  EDGE: raw_buy=-0.1750  net_buy=-0.1950  raw_sell=+0.0842  net_sell=+0.0742
+[2026-09-22 14:33:02 UTC]   SIGNAL: PASS  prob=3.6%  reason=No edge: buy -19.50% (need 5%), sell +7.42% (need 13%).
+[2026-09-22 14:34:02 UTC] 
+[14:34:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.2000'  yes_ask_dollars='0.2100'  → yes_bid=0.2  yes_ask=0.21
+  YFINANCE: fetched 3752 bars  latest=2026-09-22 14:33 UTC
+  PRICE: BTC=85758.18  bar_time=14:33 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85758.18  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00420  medium=0.00241  long=0.00222  gk=0.00222
+  VOL 15m: raw=0.00285  scaled=0.00247  uncertainty=±0.00099
+  MODEL: time_scale=0.865  sigma_15m=0.00247  sigma_eff=0.00214
+  MODEL: d2=-1.1781  sigma_15m=0.00247  delta=0.00075
+  MODEL: prob=0.0473  raw_band=[0.0106, 0.0966]  final_band=[0.0106, 0.0966]
+  EDGE: raw_buy=-0.1994  net_buy=-0.2194  raw_sell=+0.1034  net_sell=+0.0834
+[2026-09-22 14:34:02 UTC]   SIGNAL: PASS  prob=4.7%  reason=No edge: buy -21.94% (need 5%), sell +8.34% (need 13%).
+[2026-09-22 14:35:02 UTC] 
+[14:35:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.1800'  yes_ask_dollars='0.1900'  → yes_bid=0.18  yes_ask=0.19
+  YFINANCE: fetched 3753 bars  latest=2026-09-22 14:34 UTC
+  PRICE: BTC=85741.67  bar_time=14:34 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85741.67  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00422  medium=0.00242  long=0.00222  gk=0.00224
+  VOL 15m: raw=0.00287  scaled=0.00249  uncertainty=±0.00100
+  MODEL: time_scale=0.828  sigma_15m=0.00249  sigma_eff=0.00206
+  MODEL: d2=-1.3154  sigma_15m=0.00249  delta=0.00067
+  MODEL: prob=0.0342  raw_band=[0.0077, 0.0733]  final_band=[0.0077, 0.0733]
+  EDGE: raw_buy=-0.1823  net_buy=-0.2023  raw_sell=+0.1067  net_sell=+0.0867
+[2026-09-22 14:35:02 UTC]   SIGNAL: PASS  prob=3.4%  reason=No edge: buy -20.23% (need 5%), sell +8.67% (need 13%).
+[2026-09-22 14:36:02 UTC] 
+[14:36:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.0540'  yes_ask_dollars='0.0550'  → yes_bid=0.054  yes_ask=0.055
+  YFINANCE: fetched 3754 bars  latest=2026-09-22 14:35 UTC
+  PRICE: BTC=85452.93  bar_time=14:35 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85452.93  T_close=9.0m  T_settle=10.0m
+  VOL 15m: short=0.00495  medium=0.00274  long=0.00234  gk=0.00242
+  VOL 15m: raw=0.00323  scaled=0.00280  uncertainty=±0.00130
+  MODEL: time_scale=0.789  sigma_15m=0.00280  sigma_eff=0.00221
+  MODEL: d2=-2.7513  sigma_15m=0.00280  delta=0.00075
+  MODEL: prob=0.0013  raw_band=[0.0001, 0.0061]  final_band=[0.0000, 0.0263]
+  EDGE: raw_buy=-0.0550  net_buy=-0.0650  raw_sell=+0.0277  net_sell=+0.0177
+[2026-09-22 14:36:02 UTC]   SIGNAL: PASS  prob=0.1%  reason=No edge: buy -6.50% (need 5%), sell +1.77% (need 13%).
+[2026-09-22 14:37:02 UTC] 
+[14:37:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.0530'  yes_ask_dollars='0.0550'  → yes_bid=0.053  yes_ask=0.055
+  YFINANCE: fetched 3755 bars  latest=2026-09-22 14:36 UTC
+  PRICE: BTC=85596.69  bar_time=14:36 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85596.69  T_close=8.0m  T_settle=9.0m
+  VOL 15m: short=0.00452  medium=0.00255  long=0.00227  gk=0.00267
+  VOL 15m: raw=0.00316  scaled=0.00274  uncertainty=±0.00113
+  MODEL: time_scale=0.749  sigma_15m=0.00274  sigma_eff=0.00205
+  MODEL: d2=-2.1449  sigma_15m=0.00274  delta=0.00058
+  MODEL: prob=0.0050  raw_band=[0.0008, 0.0146]  final_band=[0.0000, 0.0300]
+  EDGE: raw_buy=-0.0550  net_buy=-0.0650  raw_sell=+0.0230  net_sell=+0.0130
+[2026-09-22 14:37:02 UTC]   SIGNAL: PASS  prob=0.5%  reason=No edge: buy -6.50% (need 5%), sell +1.30% (need 13%).
+[2026-09-22 14:38:02 UTC] 
+[14:38:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.0800'  yes_ask_dollars='0.0810'  → yes_bid=0.08  yes_ask=0.081
+  YFINANCE: fetched 3756 bars  latest=2026-09-22 14:37 UTC
+  PRICE: BTC=85668.93  bar_time=14:37 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85668.93  T_close=7.0m  T_settle=8.0m
+  VOL 15m: short=0.00435  medium=0.00248  long=0.00224  gk=0.00275
+  VOL 15m: raw=0.00312  scaled=0.00271  uncertainty=±0.00106
+  MODEL: time_scale=0.706  sigma_15m=0.00271  sigma_eff=0.00191
+  MODEL: d2=-1.8622  sigma_15m=0.00271  delta=0.00047
+  MODEL: prob=0.0094  raw_band=[0.0025, 0.0222]  final_band=[0.0000, 0.0344]
+  EDGE: raw_buy=-0.0810  net_buy=-0.0910  raw_sell=+0.0456  net_sell=+0.0356
+[2026-09-22 14:38:02 UTC]   SIGNAL: PASS  prob=0.9%  reason=No edge: buy -9.10% (need 5%), sell +3.56% (need 13%).
+[2026-09-22 14:39:02 UTC] 
+[14:39:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.0800'  yes_ask_dollars='0.0810'  → yes_bid=0.08  yes_ask=0.081
+  YFINANCE: fetched 3757 bars  latest=2026-09-22 14:38 UTC
+  PRICE: BTC=85756.94  bar_time=14:38 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85756.94  T_close=6.0m  T_settle=7.0m
+  VOL 15m: short=0.00420  medium=0.00241  long=0.00222  gk=0.00280
+  VOL 15m: raw=0.00308  scaled=0.00267  uncertainty=±0.00099
+  MODEL: time_scale=0.660  sigma_15m=0.00267  sigma_eff=0.00176
+  MODEL: d2=-1.4354  sigma_15m=0.00267  delta=0.00037
+  MODEL: prob=0.0257  raw_band=[0.0104, 0.0465]  final_band=[0.0007, 0.0507]
+  EDGE: raw_buy=-0.0803  net_buy=-0.0903  raw_sell=+0.0293  net_sell=+0.0193
+[2026-09-22 14:39:02 UTC]   SIGNAL: PASS  prob=2.6%  reason=No edge: buy -9.03% (need 5%), sell +1.93% (need 13%).
+[2026-09-22 14:40:02 UTC] 
+[14:40:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.2000'  yes_ask_dollars='0.2100'  → yes_bid=0.2  yes_ask=0.21
+  YFINANCE: fetched 3758 bars  latest=2026-09-22 14:39 UTC
+  PRICE: BTC=85862.25  bar_time=14:39 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85862.25  T_close=5.0m  T_settle=6.0m
+  VOL 15m: short=0.00409  medium=0.00237  long=0.00220  gk=0.00282
+  VOL 15m: raw=0.00305  scaled=0.00265  uncertainty=±0.00094
+  MODEL: time_scale=0.611  sigma_15m=0.00265  sigma_eff=0.00162
+  MODEL: d2=-0.8080  sigma_15m=0.00265  delta=0.00030
+  MODEL: prob=0.1121  raw_band=[0.0739, 0.1479]  final_band=[0.0739, 0.1479]
+  EDGE: raw_buy=-0.1361  net_buy=-0.1561  raw_sell=+0.0521  net_sell=+0.0321
+[2026-09-22 14:40:02 UTC]   SIGNAL: PASS  prob=11.2%  reason=No edge: buy -15.61% (need 5%), sell +3.21% (need 13%).
+[2026-09-22 14:41:02 UTC] 
+[14:41:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.3100'  yes_ask_dollars='0.3200'  → yes_bid=0.31  yes_ask=0.32
+  YFINANCE: fetched 3759 bars  latest=2026-09-22 14:40 UTC
+  PRICE: BTC=85909.08  bar_time=14:40 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85909.08  T_close=4.0m  T_settle=5.0m
+  VOL 15m: short=0.00407  medium=0.00236  long=0.00220  gk=0.00285
+  VOL 15m: raw=0.00305  scaled=0.00265  uncertainty=±0.00093
+  MODEL: time_scale=0.557  sigma_15m=0.00265  sigma_eff=0.00148
+  MODEL: d2=-0.5148  sigma_15m=0.00265  delta=0.00024
+  MODEL: prob=0.2109  raw_band=[0.1722, 0.2428]  final_band=[0.1722, 0.2428]
+  EDGE: raw_buy=-0.1478  net_buy=-0.1678  raw_sell=+0.0672  net_sell=+0.0472
+[2026-09-22 14:41:02 UTC]   SIGNAL: PASS  prob=21.1%  reason=No edge: buy -16.78% (need 5%), sell +4.72% (need 13%).
+[2026-09-22 14:42:02 UTC] 
+[14:42:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.1900'  yes_ask_dollars='0.2000'  → yes_bid=0.19  yes_ask=0.2
+  YFINANCE: fetched 3760 bars  latest=2026-09-22 14:41 UTC
+  PRICE: BTC=85881.69  bar_time=14:41 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85881.69  T_close=3.0m  T_settle=4.0m
+  VOL 15m: short=0.00408  medium=0.00236  long=0.00220  gk=0.00300
+  VOL 15m: raw=0.00311  scaled=0.00270  uncertainty=±0.00094
+  MODEL: time_scale=0.498  sigma_15m=0.00270  sigma_eff=0.00135
+  MODEL: d2=-0.8017  sigma_15m=0.00270  delta=0.00018
+  MODEL: prob=0.1137  raw_band=[0.0852, 0.1408]  final_band=[0.0852, 0.1408]
+  EDGE: raw_buy=-0.1148  net_buy=-0.1348  raw_sell=+0.0492  net_sell=+0.0292
+[2026-09-22 14:42:02 UTC]   SIGNAL: PASS  prob=11.4%  reason=No edge: buy -13.48% (need 5%), sell +2.92% (need 13%).
+[2026-09-22 14:43:02 UTC] 
+[14:43:02 UTC] Window 14:31–14:44 UTC
+  STRIKE candidates: {'floor_strike': 85974.4}
+  STRIKE using field='floor_strike' value=85974.40
+  BID/ASK: yes_bid_dollars='0.0930'  yes_ask_dollars='0.0940'  → yes_bid=0.093  yes_ask=0.094
+  YFINANCE: fetched 3761 bars  latest=2026-09-22 14:42 UTC
+  PRICE: BTC=85794.55  bar_time=14:42 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221045-45  strike=85974.40  BTC=85794.55  T_close=2.0m  T_settle=3.0m
+  VOL 15m: short=0.00415  medium=0.00239  long=0.00221  gk=0.00299
+  VOL 15m: raw=0.00314  scaled=0.00272  uncertainty=±0.00097
+  MODEL: time_scale=0.431  sigma_15m=0.00272  sigma_eff=0.00117
+  MODEL: d2=-1.7858  sigma_15m=0.00272  delta=0.00014
+  MODEL: prob=0.0113  raw_band=[0.0066, 0.0174]  final_band=[0.0000, 0.0363]
+  EDGE: raw_buy=-0.0940  net_buy=-0.1040  raw_sell=+0.0567  net_sell=+0.0467
+[2026-09-22 14:43:02 UTC]   SIGNAL: PASS  prob=1.1%  reason=No edge: buy -10.40% (need 5%), sell +4.67% (need 13%).
+[2026-09-22 14:44:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-22 14:45:02 UTC]   Outside window (opens 14:46 UTC)  | position open: False
+[2026-09-22 14:46:02 UTC]   Outside window (opens 14:46 UTC)  | position open: False
+[2026-09-22 14:47:02 UTC] 
+[14:47:02 UTC] Window 14:46–14:59 UTC
+  STRIKE candidates: {'floor_strike': 85857.72}
+  STRIKE using field='floor_strike' value=85857.72
+  BID/ASK: yes_bid_dollars='0.6100'  yes_ask_dollars='0.6200'  → yes_bid=0.61  yes_ask=0.62
+  YFINANCE: fetched 3765 bars  latest=2026-09-22 14:46 UTC
+  PRICE: BTC=85959.40  bar_time=14:46 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221100-00  strike=85857.72  BTC=85959.40  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00253  medium=0.00236  long=0.00220  gk=0.00251
+  VOL 15m: raw=0.00245  scaled=0.00213  uncertainty=±0.00017
+  MODEL: time_scale=0.934  sigma_15m=0.00213  sigma_eff=0.00199
+  MODEL: d2=0.5953  sigma_15m=0.00213  delta=0.00023
+  MODEL: prob=0.8243  raw_band=[0.7997, 0.8518]  final_band=[0.7993, 0.8518]
+  EDGE: raw_buy=+0.1793  net_buy=+0.1593  raw_sell=-0.2418  net_sell=-0.2618
+[2026-09-22 14:47:02 UTC]   SIGNAL: BUY YES  prob=82.4%  reason=Signal qualifies.
+[2026-09-22 14:47:02 UTC]   ORDER: BUY 5 @ 0.6200  side=bid  [KXBTC15M-26SEP221100-00]  dry_run=True
+[2026-09-22 14:47:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 14:47:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  5 contracts @ 0.6200  [KXBTC15M-26SEP221100-00]  order_id=DRY-RUN
+[2026-09-22 14:48:02 UTC] 
+[14:48:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:48:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:49:02 UTC] 
+[14:49:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:49:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:50:02 UTC] 
+[14:50:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:50:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:51:02 UTC] 
+[14:51:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:51:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:52:02 UTC] 
+[14:52:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:52:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:53:02 UTC] 
+[14:53:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:53:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:54:02 UTC] 
+[14:54:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:54:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:55:02 UTC] 
+[14:55:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:55:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:56:02 UTC] 
+[14:56:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:56:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:57:02 UTC] 
+[14:57:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:57:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:58:02 UTC] 
+[14:58:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:58:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:59:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:00:02 UTC]   Outside window (opens 15:01 UTC)  | position open: True
+[2026-09-22 15:01:02 UTC]   ✓ Settled KXBTC15M-26SEP221100-00  P&L=$+1.81  Portfolio=$50.65
+[2026-09-22 15:01:03 UTC]   Outside window (opens 15:01 UTC)  | position open: False
+[2026-09-22 15:02:02 UTC] 
+[15:02:02 UTC] Window 15:01–15:14 UTC
+  STRIKE candidates: {'floor_strike': 86221.9}
+  STRIKE using field='floor_strike' value=86221.90
+  BID/ASK: yes_bid_dollars='0.5300'  yes_ask_dollars='0.5400'  → yes_bid=0.53  yes_ask=0.54
+  YFINANCE: fetched 3780 bars  latest=2026-09-22 15:01 UTC
+  PRICE: BTC=86245.22  bar_time=15:01 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221115-15  strike=86221.90  BTC=86245.22  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00368  medium=0.00258  long=0.00225  gk=0.00216
+  VOL 15m: raw=0.00270  scaled=0.00235  uncertainty=±0.00076
+  MODEL: time_scale=0.934  sigma_15m=0.00235  sigma_eff=0.00219
+  MODEL: d2=0.1232  sigma_15m=0.00235  delta=0.00073
+  MODEL: prob=0.5814  raw_band=[0.5619, 0.6194]  final_band=[0.5564, 0.6194]
+  EDGE: raw_buy=+0.0164  net_buy=-0.0036  raw_sell=-0.0894  net_sell=-0.1094
+[2026-09-22 15:02:02 UTC]   SIGNAL: PASS  prob=58.1%  reason=No edge: buy -0.36% (need 5%), sell -10.94% (need 13%).
+[2026-09-22 15:03:02 UTC] 
+[15:03:02 UTC] Window 15:01–15:14 UTC
+  STRIKE candidates: {'floor_strike': 86221.9}
+  STRIKE using field='floor_strike' value=86221.90
+  BID/ASK: yes_bid_dollars='0.5500'  yes_ask_dollars='0.5600'  → yes_bid=0.55  yes_ask=0.56
+  YFINANCE: fetched 3781 bars  latest=2026-09-22 15:02 UTC
+  PRICE: BTC=86263.44  bar_time=15:02 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221115-15  strike=86221.90  BTC=86263.44  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00369  medium=0.00258  long=0.00225  gk=0.00221
+  VOL 15m: raw=0.00272  scaled=0.00236  uncertainty=±0.00074
+  MODEL: time_scale=0.900  sigma_15m=0.00236  sigma_eff=0.00213
+  MODEL: d2=0.2263  sigma_15m=0.00236  delta=0.00065
+  MODEL: prob=0.6444  raw_band=[0.6127, 0.7005]  final_band=[0.6127, 0.7005]
+  EDGE: raw_buy=+0.0527  net_buy=+0.0327  raw_sell=-0.1505  net_sell=-0.1705
+[2026-09-22 15:03:02 UTC]   SIGNAL: PASS  prob=64.4%  reason=No edge: buy +3.27% (need 5%), sell -17.05% (need 13%).
+[2026-09-22 15:04:02 UTC] 
+[15:04:02 UTC] Window 15:01–15:14 UTC
+  STRIKE candidates: {'floor_strike': 86221.9}
+  STRIKE using field='floor_strike' value=86221.90
+  BID/ASK: yes_bid_dollars='0.4600'  yes_ask_dollars='0.4700'  → yes_bid=0.46  yes_ask=0.47
+  YFINANCE: fetched 3782 bars  latest=2026-09-22 15:03 UTC
+  PRICE: BTC=86191.21  bar_time=15:03 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221115-15  strike=86221.90  BTC=86191.21  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00369  medium=0.00259  long=0.00225  gk=0.00213
+  VOL 15m: raw=0.00269  scaled=0.00234  uncertainty=±0.00078
+  MODEL: time_scale=0.865  sigma_15m=0.00234  sigma_eff=0.00202
+  MODEL: d2=-0.1760  sigma_15m=0.00234  delta=0.00061
+  MODEL: prob=0.3904  raw_band=[0.3452, 0.4156]  final_band=[0.3452, 0.4156]
+  EDGE: raw_buy=-0.1248  net_buy=-0.1448  raw_sell=+0.0444  net_sell=+0.0244
+[2026-09-22 15:04:02 UTC]   SIGNAL: PASS  prob=39.0%  reason=No edge: buy -14.48% (need 5%), sell +2.44% (need 13%).
+[2026-09-22 15:05:02 UTC] 
+[15:05:02 UTC] Window 15:01–15:14 UTC
+  STRIKE candidates: {'floor_strike': 86221.9}
+  STRIKE using field='floor_strike' value=86221.90
+  BID/ASK: yes_bid_dollars='0.4500'  yes_ask_dollars='0.4600'  → yes_bid=0.45  yes_ask=0.46
+  YFINANCE: fetched 3783 bars  latest=2026-09-22 15:04 UTC
+  PRICE: BTC=86242.97  bar_time=15:04 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221115-15  strike=86221.90  BTC=86242.97  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00368  medium=0.00258  long=0.00225  gk=0.00223
+  VOL 15m: raw=0.00273  scaled=0.00237  uncertainty=±0.00073
+  MODEL: time_scale=0.828  sigma_15m=0.00237  sigma_eff=0.00196
+  MODEL: d2=0.1245  sigma_15m=0.00237  delta=0.00051
+  MODEL: prob=0.5821  raw_band=[0.5659, 0.6094]  final_band=[0.5571, 0.6094]
+  EDGE: raw_buy=+0.0971  net_buy=+0.0771  raw_sell=-0.1594  net_sell=-0.1794
+[2026-09-22 15:05:02 UTC]   SIGNAL: BUY YES  prob=58.2%  reason=Signal qualifies.
+[2026-09-22 15:05:02 UTC]   ORDER: BUY 1 @ 0.4600  side=bid  [KXBTC15M-26SEP221115-15]  dry_run=True
+[2026-09-22 15:05:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:05:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  1 contracts @ 0.4600  [KXBTC15M-26SEP221115-15]  order_id=DRY-RUN
+[2026-09-22 15:06:02 UTC] 
+[15:06:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:06:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:07:02 UTC] 
+[15:07:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:07:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:08:02 UTC] 
+[15:08:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:08:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:09:02 UTC] 
+[15:09:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:09:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:10:02 UTC] 
+[15:10:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:10:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:11:02 UTC] 
+[15:11:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:11:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:12:02 UTC] 
+[15:12:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:12:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:13:02 UTC] 
+[15:13:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:13:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:14:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:15:02 UTC]   Outside window (opens 15:16 UTC)  | position open: True
+[2026-09-22 15:16:02 UTC]   ✓ Settled KXBTC15M-26SEP221115-15  P&L=$+0.52  Portfolio=$50.65
+[2026-09-22 15:16:03 UTC]   Outside window (opens 15:16 UTC)  | position open: False
+[2026-09-22 15:17:02 UTC] 
+[15:17:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.3700'  yes_ask_dollars='0.3800'  → yes_bid=0.37  yes_ask=0.38
+  YFINANCE: fetched 3795 bars  latest=2026-09-22 15:16 UTC
+  PRICE: BTC=86208.17  bar_time=15:16 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86208.17  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00235  medium=0.00259  long=0.00226  gk=0.00224
+  VOL 15m: raw=0.00234  scaled=0.00203  uncertainty=±0.00017
+  MODEL: time_scale=0.934  sigma_15m=0.00203  sigma_eff=0.00190
+  MODEL: d2=-0.5059  sigma_15m=0.00203  delta=0.00024
+  MODEL: prob=0.2147  raw_band=[0.1851, 0.2400]  final_band=[0.1851, 0.2400]
+  EDGE: raw_buy=-0.1949  net_buy=-0.2149  raw_sell=+0.1300  net_sell=+0.1100
+[2026-09-22 15:17:02 UTC]   SIGNAL: PASS  prob=21.5%  reason=No edge: buy -21.49% (need 5%), sell +11.00% (need 13%).
+[2026-09-22 15:18:02 UTC] 
+[15:18:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.2700'  yes_ask_dollars='0.2800'  → yes_bid=0.27  yes_ask=0.28
+  YFINANCE: fetched 3796 bars  latest=2026-09-22 15:17 UTC
+  PRICE: BTC=86186.07  bar_time=15:17 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86186.07  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00242  medium=0.00260  long=0.00226  gk=0.00227
+  VOL 15m: raw=0.00237  scaled=0.00206  uncertainty=±0.00017
+  MODEL: time_scale=0.900  sigma_15m=0.00206  sigma_eff=0.00186
+  MODEL: d2=-0.6559  sigma_15m=0.00206  delta=0.00022
+  MODEL: prob=0.1569  raw_band=[0.1296, 0.1817]  final_band=[0.1296, 0.1819]
+  EDGE: raw_buy=-0.1504  net_buy=-0.1704  raw_sell=+0.0881  net_sell=+0.0681
+[2026-09-22 15:18:02 UTC]   SIGNAL: PASS  prob=15.7%  reason=No edge: buy -17.04% (need 5%), sell +6.81% (need 13%).
+[2026-09-22 15:19:02 UTC] 
+[15:19:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.2200'  yes_ask_dollars='0.2300'  → yes_bid=0.22  yes_ask=0.23
+  YFINANCE: fetched 3796 bars  latest=2026-09-22 15:17 UTC
+  PRICE: BTC=86186.07  bar_time=15:17 UTC  age=123s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86186.07  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00242  medium=0.00260  long=0.00226  gk=0.00227
+  VOL 15m: raw=0.00237  scaled=0.00206  uncertainty=±0.00017
+  MODEL: time_scale=0.865  sigma_15m=0.00206  sigma_eff=0.00178
+  MODEL: d2=-0.6828  sigma_15m=0.00206  delta=0.00020
+  MODEL: prob=0.1480  raw_band=[0.1223, 0.1716]  final_band=[0.1223, 0.1730]
+  EDGE: raw_buy=-0.1077  net_buy=-0.1277  raw_sell=+0.0470  net_sell=+0.0270
+[2026-09-22 15:19:02 UTC]   SIGNAL: PASS  prob=14.8%  reason=No edge: buy -12.77% (need 5%), sell +2.70% (need 13%).
+[2026-09-22 15:20:02 UTC] 
+[15:20:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.3200'  yes_ask_dollars='0.3300'  → yes_bid=0.32  yes_ask=0.33
+  YFINANCE: fetched 3798 bars  latest=2026-09-22 15:19 UTC
+  PRICE: BTC=86203.81  bar_time=15:19 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86203.81  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00236  medium=0.00259  long=0.00226  gk=0.00247
+  VOL 15m: raw=0.00243  scaled=0.00211  uncertainty=±0.00017
+  MODEL: time_scale=0.828  sigma_15m=0.00211  sigma_eff=0.00175
+  MODEL: d2=-0.5779  sigma_15m=0.00211  delta=0.00018
+  MODEL: prob=0.1852  raw_band=[0.1604, 0.2074]  final_band=[0.1602, 0.2102]
+  EDGE: raw_buy=-0.1698  net_buy=-0.1898  raw_sell=+0.1098  net_sell=+0.0898
+[2026-09-22 15:20:02 UTC]   SIGNAL: PASS  prob=18.5%  reason=No edge: buy -18.98% (need 5%), sell +8.98% (need 13%).
+[2026-09-22 15:21:02 UTC] 
+[15:21:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.2000'  yes_ask_dollars='0.2100'  → yes_bid=0.2  yes_ask=0.21
+  YFINANCE: fetched 3799 bars  latest=2026-09-22 15:20 UTC
+  PRICE: BTC=86138.61  bar_time=15:20 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86138.61  T_close=9.0m  T_settle=10.0m
+  VOL 15m: short=0.00259  medium=0.00263  long=0.00227  gk=0.00239
+  VOL 15m: raw=0.00248  scaled=0.00215  uncertainty=±0.00018
+  MODEL: time_scale=0.789  sigma_15m=0.00215  sigma_eff=0.00170
+  MODEL: d2=-1.0407  sigma_15m=0.00215  delta=0.00017
+  MODEL: prob=0.0655  raw_band=[0.0495, 0.0820]  final_band=[0.0405, 0.0905]
+  EDGE: raw_buy=-0.1695  net_buy=-0.1895  raw_sell=+0.1095  net_sell=+0.0895
+[2026-09-22 15:21:02 UTC]   SIGNAL: PASS  prob=6.5%  reason=No edge: buy -18.95% (need 5%), sell +8.95% (need 13%).
+[2026-09-22 15:22:02 UTC] 
+[15:22:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.2500'  yes_ask_dollars='0.2600'  → yes_bid=0.25  yes_ask=0.26
+  YFINANCE: fetched 3800 bars  latest=2026-09-22 15:21 UTC
+  PRICE: BTC=86229.93  bar_time=15:21 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86229.93  T_close=8.0m  T_settle=9.0m
+  VOL 15m: short=0.00228  medium=0.00258  long=0.00225  gk=0.00248
+  VOL 15m: raw=0.00241  scaled=0.00210  uncertainty=±0.00017
+  MODEL: time_scale=0.749  sigma_15m=0.00210  sigma_eff=0.00157
+  MODEL: d2=-0.4510  sigma_15m=0.00210  delta=0.00015
+  MODEL: prob=0.2395  raw_band=[0.2181, 0.2582]  final_band=[0.2145, 0.2645]
+  EDGE: raw_buy=-0.0455  net_buy=-0.0655  raw_sell=-0.0145  net_sell=-0.0345
+[2026-09-22 15:22:02 UTC]   SIGNAL: PASS  prob=23.9%  reason=No edge: buy -6.55% (need 5%), sell -3.45% (need 13%).
+[2026-09-22 15:23:02 UTC] 
+[15:23:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.4600'  yes_ask_dollars='0.4700'  → yes_bid=0.46  yes_ask=0.47
+  YFINANCE: fetched 3801 bars  latest=2026-09-22 15:22 UTC
+  PRICE: BTC=86279.72  bar_time=15:22 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86279.72  T_close=7.0m  T_settle=8.0m
+  VOL 15m: short=0.00216  medium=0.00257  long=0.00225  gk=0.00250
+  VOL 15m: raw=0.00238  scaled=0.00207  uncertainty=±0.00021
+  MODEL: time_scale=0.706  sigma_15m=0.00207  sigma_eff=0.00146
+  MODEL: d2=-0.0897  sigma_15m=0.00207  delta=0.00015
+  MODEL: prob=0.4446  raw_band=[0.4382, 0.4498]  final_band=[0.4196, 0.4696]
+  EDGE: raw_buy=-0.0504  net_buy=-0.0704  raw_sell=-0.0096  net_sell=-0.0296
+[2026-09-22 15:23:02 UTC]   SIGNAL: PASS  prob=44.5%  reason=No edge: buy -7.04% (need 5%), sell -2.96% (need 13%).
+[2026-09-22 15:24:02 UTC] 
+[15:24:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.5100'  yes_ask_dollars='0.5200'  → yes_bid=0.51  yes_ask=0.52
+  YFINANCE: fetched 3802 bars  latest=2026-09-22 15:23 UTC
+  PRICE: BTC=86300.02  bar_time=15:23 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86300.02  T_close=6.0m  T_settle=7.0m
+  VOL 15m: short=0.00211  medium=0.00257  long=0.00225  gk=0.00251
+  VOL 15m: raw=0.00237  scaled=0.00206  uncertainty=±0.00023
+  MODEL: time_scale=0.660  sigma_15m=0.00206  sigma_eff=0.00136
+  MODEL: d2=0.0769  sigma_15m=0.00206  delta=0.00013
+  MODEL: prob=0.5520  raw_band=[0.5475, 0.5573]  final_band=[0.5270, 0.5770]
+  EDGE: raw_buy=+0.0070  net_buy=-0.0130  raw_sell=-0.0670  net_sell=-0.0870
+[2026-09-22 15:24:02 UTC]   SIGNAL: PASS  prob=55.2%  reason=No edge: buy -1.30% (need 5%), sell -8.70% (need 13%).
+[2026-09-22 15:25:02 UTC] 
+[15:25:02 UTC] Window 15:16–15:29 UTC
+  STRIKE candidates: {'floor_strike': 86291.01}
+  STRIKE using field='floor_strike' value=86291.01
+  BID/ASK: yes_bid_dollars='0.5500'  yes_ask_dollars='0.5600'  → yes_bid=0.55  yes_ask=0.56
+  YFINANCE: fetched 3803 bars  latest=2026-09-22 15:24 UTC
+  PRICE: BTC=86251.95  bar_time=15:24 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221130-30  strike=86291.01  BTC=86251.95  T_close=5.0m  T_settle=6.0m
+  VOL 15m: short=0.00222  medium=0.00258  long=0.00225  gk=0.00250
+  VOL 15m: raw=0.00240  scaled=0.00208  uncertainty=±0.00018
+  MODEL: time_scale=0.611  sigma_15m=0.00208  sigma_eff=0.00127
+  MODEL: d2=-0.3558  sigma_15m=0.00208  delta=0.00010
+  MODEL: prob=0.2870  raw_band=[0.2705, 0.3014]  final_band=[0.2620, 0.3120]
+  EDGE: raw_buy=-0.2980  net_buy=-0.3180  raw_sell=+0.2380  net_sell=+0.2180
+[2026-09-22 15:25:02 UTC]   SIGNAL: SELL YES  prob=28.7%  reason=Signal qualifies.
+[2026-09-22 15:25:02 UTC]   ORDER: SELL 4 @ 0.5500  side=ask  [KXBTC15M-26SEP221130-30]  dry_run=True
+[2026-09-22 15:25:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:25:02 UTC] 
+  → ORDER PLACED [DRY RUN]: SELL YES  4 contracts @ 0.5500  [KXBTC15M-26SEP221130-30]  order_id=DRY-RUN
+[2026-09-22 15:26:02 UTC] 
+[15:26:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:26:02 UTC]   Holding: SELL YES 4 contracts [KXBTC15M-26SEP221130-30] — skipping signal.
+[2026-09-22 15:27:02 UTC] 
+[15:27:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:27:02 UTC]   Holding: SELL YES 4 contracts [KXBTC15M-26SEP221130-30] — skipping signal.
+[2026-09-22 15:28:02 UTC] 
+[15:28:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:28:02 UTC]   Holding: SELL YES 4 contracts [KXBTC15M-26SEP221130-30] — skipping signal.
+[2026-09-22 15:29:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:30:02 UTC]   Outside window (opens 15:31 UTC)  | position open: True
+[2026-09-22 15:31:02 UTC]   ✓ Settled KXBTC15M-26SEP221130-30  P&L=$-1.87  Portfolio=$50.65
+[2026-09-22 15:31:02 UTC]   Outside window (opens 15:31 UTC)  | position open: False
+[2026-09-22 15:32:02 UTC] 
+[15:32:02 UTC] Window 15:31–15:44 UTC
+  STRIKE candidates: {'floor_strike': 86291.3}
+  STRIKE using field='floor_strike' value=86291.30
+  BID/ASK: yes_bid_dollars='0.4900'  yes_ask_dollars='0.5000'  → yes_bid=0.49  yes_ask=0.5
+  YFINANCE: fetched 3810 bars  latest=2026-09-22 15:31 UTC
+  PRICE: BTC=86290.18  bar_time=15:31 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221145-45  strike=86291.30  BTC=86290.18  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00206  medium=0.00253  long=0.00224  gk=0.00150
+  VOL 15m: raw=0.00194  scaled=0.00169  uncertainty=±0.00051
+  MODEL: time_scale=0.934  sigma_15m=0.00169  sigma_eff=0.00158
+  MODEL: d2=-0.0082  sigma_15m=0.00169  delta=0.00050
+  MODEL: prob=0.4970  raw_band=[0.4946, 0.4983]  final_band=[0.4720, 0.5220]
+  EDGE: raw_buy=-0.0280  net_buy=-0.0480  raw_sell=-0.0320  net_sell=-0.0520
+[2026-09-22 15:32:02 UTC]   SIGNAL: PASS  prob=49.7%  reason=No edge: buy -4.80% (need 5%), sell -5.20% (need 13%).
+[2026-09-22 15:33:02 UTC] 
+[15:33:02 UTC] Window 15:31–15:44 UTC
+  STRIKE candidates: {'floor_strike': 86291.3}
+  STRIKE using field='floor_strike' value=86291.30
+  BID/ASK: yes_bid_dollars='0.6000'  yes_ask_dollars='0.6100'  → yes_bid=0.6  yes_ask=0.61
+  YFINANCE: fetched 3811 bars  latest=2026-09-22 15:32 UTC
+  PRICE: BTC=86311.21  bar_time=15:32 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221145-45  strike=86291.30  BTC=86311.21  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00202  medium=0.00253  long=0.00224  gk=0.00151
+  VOL 15m: raw=0.00193  scaled=0.00168  uncertainty=±0.00051
+  MODEL: time_scale=0.900  sigma_15m=0.00168  sigma_eff=0.00151
+  MODEL: d2=0.1527  sigma_15m=0.00168  delta=0.00045
+  MODEL: prob=0.5998  raw_band=[0.5779, 0.6390]  final_band=[0.5748, 0.6390]
+  EDGE: raw_buy=-0.0352  net_buy=-0.0552  raw_sell=-0.0390  net_sell=-0.0590
+[2026-09-22 15:33:02 UTC]   SIGNAL: PASS  prob=60.0%  reason=No edge: buy -5.52% (need 5%), sell -5.90% (need 13%).
+[2026-09-22 15:34:02 UTC] 
+[15:34:02 UTC] Window 15:31–15:44 UTC
+  STRIKE candidates: {'floor_strike': 86291.3}
+  STRIKE using field='floor_strike' value=86291.30
+  BID/ASK: yes_bid_dollars='0.5900'  yes_ask_dollars='0.6000'  → yes_bid=0.59  yes_ask=0.6
+  YFINANCE: fetched 3812 bars  latest=2026-09-22 15:33 UTC
+  PRICE: BTC=86332.82  bar_time=15:33 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221145-45  strike=86291.30  BTC=86332.82  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00199  medium=0.00253  long=0.00224  gk=0.00156
+  VOL 15m: raw=0.00194  scaled=0.00169  uncertainty=±0.00048
+  MODEL: time_scale=0.865  sigma_15m=0.00169  sigma_eff=0.00146
+  MODEL: d2=0.3293  sigma_15m=0.00169  delta=0.00039
+  MODEL: prob=0.7028  raw_band=[0.6645, 0.7622]  final_band=[0.6645, 0.7622]
+  EDGE: raw_buy=+0.0645  net_buy=+0.0445  raw_sell=-0.1722  net_sell=-0.1922
+[2026-09-22 15:34:02 UTC]   SIGNAL: PASS  prob=70.3%  reason=No edge: buy +4.45% (need 5%), sell -19.22% (need 13%).
+[2026-09-22 15:35:02 UTC] 
+[15:35:02 UTC] Window 15:31–15:44 UTC
+  STRIKE candidates: {'floor_strike': 86291.3}
+  STRIKE using field='floor_strike' value=86291.30
+  BID/ASK: yes_bid_dollars='0.4500'  yes_ask_dollars='0.4600'  → yes_bid=0.45  yes_ask=0.46
+  YFINANCE: fetched 3813 bars  latest=2026-09-22 15:34 UTC
+  PRICE: BTC=86272.11  bar_time=15:34 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221145-45  strike=86291.30  BTC=86272.11  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00210  medium=0.00253  long=0.00224  gk=0.00162
+  VOL 15m: raw=0.00200  scaled=0.00174  uncertainty=±0.00046
+  MODEL: time_scale=0.828  sigma_15m=0.00174  sigma_eff=0.00144
+  MODEL: d2=-0.1547  sigma_15m=0.00174  delta=0.00033
+  MODEL: prob=0.4036  raw_band=[0.3751, 0.4217]  final_band=[0.3751, 0.4286]
+  EDGE: raw_buy=-0.0849  net_buy=-0.1049  raw_sell=+0.0214  net_sell=+0.0014
+[2026-09-22 15:35:02 UTC]   SIGNAL: PASS  prob=40.4%  reason=No edge: buy -10.49% (need 5%), sell +0.14% (need 13%).
+[2026-09-22 15:36:02 UTC] 
+[15:36:02 UTC] Window 15:31–15:44 UTC
+  STRIKE candidates: {'floor_strike': 86291.3}
+  STRIKE using field='floor_strike' value=86291.30
+  BID/ASK: yes_bid_dollars='0.4600'  yes_ask_dollars='0.4700'  → yes_bid=0.46  yes_ask=0.47
+  YFINANCE: fetched 3814 bars  latest=2026-09-22 15:35 UTC
+  PRICE: BTC=86287.70  bar_time=15:35 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221145-45  strike=86291.30  BTC=86287.70  T_close=9.0m  T_settle=10.0m
+  VOL 15m: short=0.00207  medium=0.00253  long=0.00224  gk=0.00161
+  VOL 15m: raw=0.00199  scaled=0.00173  uncertainty=±0.00046
+  MODEL: time_scale=0.789  sigma_15m=0.00173  sigma_eff=0.00136
+  MODEL: d2=-0.0306  sigma_15m=0.00173  delta=0.00029
+  MODEL: prob=0.4826  raw_band=[0.4771, 0.4861]  final_band=[0.4576, 0.5076]
+  EDGE: raw_buy=-0.0124  net_buy=-0.0324  raw_sell=-0.0476  net_sell=-0.0676
+[2026-09-22 15:36:02 UTC]   SIGNAL: PASS  prob=48.3%  reason=No edge: buy -3.24% (need 5%), sell -6.76% (need 13%).
+[2026-09-22 15:37:02 UTC] 
+[15:37:02 UTC] Window 15:31–15:44 UTC
+  STRIKE candidates: {'floor_strike': 86291.3}
+  STRIKE using field='floor_strike' value=86291.30
+  BID/ASK: yes_bid_dollars='0.6200'  yes_ask_dollars='0.6300'  → yes_bid=0.62  yes_ask=0.63
+  YFINANCE: fetched 3815 bars  latest=2026-09-22 15:36 UTC
+  PRICE: BTC=86364.16  bar_time=15:36 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221145-45  strike=86291.30  BTC=86364.16  T_close=8.0m  T_settle=9.0m
+  VOL 15m: short=0.00195  medium=0.00253  long=0.00224  gk=0.00156
+  VOL 15m: raw=0.00193  scaled=0.00168  uncertainty=±0.00049
+  MODEL: time_scale=0.749  sigma_15m=0.00168  sigma_eff=0.00126
+  MODEL: d2=0.6710  sigma_15m=0.00168  delta=0.00027
+  MODEL: prob=0.8506  raw_band=[0.8082, 0.9002]  final_band=[0.8082, 0.9002]
+  EDGE: raw_buy=+0.1782  net_buy=+0.1582  raw_sell=-0.2802  net_sell=-0.3002
+[2026-09-22 15:37:02 UTC]   SIGNAL: BUY YES  prob=85.1%  reason=Signal qualifies.
+[2026-09-22 15:37:02 UTC]   ORDER: BUY 5 @ 0.6300  side=bid  [KXBTC15M-26SEP221145-45]  dry_run=True
+[2026-09-22 15:37:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:37:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  5 contracts @ 0.6300  [KXBTC15M-26SEP221145-45]  order_id=DRY-RUN
+[2026-09-22 15:38:02 UTC] 
+[15:38:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:38:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:39:02 UTC] 
+[15:39:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:39:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:40:02 UTC] 
+[15:40:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:40:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:41:02 UTC] 
+[15:41:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:41:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:42:02 UTC] 
+[15:42:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:42:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:43:02 UTC] 
+[15:43:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:43:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:44:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:45:02 UTC]   Outside window (opens 15:46 UTC)  | position open: True
+[2026-09-22 15:46:02 UTC]   ✓ Settled KXBTC15M-26SEP221145-45  P&L=$+1.76  Portfolio=$50.65
+[2026-09-22 15:46:02 UTC]   Outside window (opens 15:46 UTC)  | position open: False
+[2026-09-22 15:47:02 UTC] 
+[15:47:02 UTC] Window 15:46–15:59 UTC
+  STRIKE candidates: {'floor_strike': 86512.94}
+  STRIKE using field='floor_strike' value=86512.94
+  BID/ASK: yes_bid_dollars='0.5600'  yes_ask_dollars='0.5700'  → yes_bid=0.56  yes_ask=0.57
+  YFINANCE: fetched 3825 bars  latest=2026-09-22 15:46 UTC
+  PRICE: BTC=86525.63  bar_time=15:46 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221200-00  strike=86512.94  BTC=86525.63  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00163  medium=0.00261  long=0.00226  gk=0.00154
+  VOL 15m: raw=0.00185  scaled=0.00160  uncertainty=±0.00053
+  MODEL: time_scale=0.934  sigma_15m=0.00160  sigma_eff=0.00150
+  MODEL: d2=0.0980  sigma_15m=0.00160  delta=0.00051
+  MODEL: prob=0.5654  raw_band=[0.5495, 0.5971]  final_band=[0.5404, 0.5971]
+  EDGE: raw_buy=-0.0296  net_buy=-0.0496  raw_sell=-0.0371  net_sell=-0.0571
+[2026-09-22 15:47:02 UTC]   SIGNAL: PASS  prob=56.5%  reason=No edge: buy -4.96% (need 5%), sell -5.71% (need 13%).
+[2026-09-22 15:48:02 UTC] 
+[15:48:02 UTC] Window 15:46–15:59 UTC
+  STRIKE candidates: {'floor_strike': 86512.94}
+  STRIKE using field='floor_strike' value=86512.94
+  BID/ASK: yes_bid_dollars='0.4900'  yes_ask_dollars='0.5000'  → yes_bid=0.49  yes_ask=0.5
+  YFINANCE: fetched 3826 bars  latest=2026-09-22 15:47 UTC
+  PRICE: BTC=86506.28  bar_time=15:47 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221200-00  strike=86512.94  BTC=86506.28  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00168  medium=0.00261  long=0.00226  gk=0.00182
+  VOL 15m: raw=0.00198  scaled=0.00172  uncertainty=±0.00046
+  MODEL: time_scale=0.900  sigma_15m=0.00172  sigma_eff=0.00155
+  MODEL: d2=-0.0498  sigma_15m=0.00172  delta=0.00041
+  MODEL: prob=0.4702  raw_band=[0.4584, 0.4770]  final_band=[0.4452, 0.4952]
+  EDGE: raw_buy=-0.0548  net_buy=-0.0748  raw_sell=-0.0052  net_sell=-0.0252
+[2026-09-22 15:48:02 UTC]   SIGNAL: PASS  prob=47.0%  reason=No edge: buy -7.48% (need 5%), sell -2.52% (need 13%).
+[2026-09-22 15:49:02 UTC] 
+[15:49:02 UTC] Window 15:46–15:59 UTC
+  STRIKE candidates: {'floor_strike': 86512.94}
+  STRIKE using field='floor_strike' value=86512.94
+  BID/ASK: yes_bid_dollars='0.5400'  yes_ask_dollars='0.5500'  → yes_bid=0.54  yes_ask=0.55
+  YFINANCE: fetched 3827 bars  latest=2026-09-22 15:48 UTC
+  PRICE: BTC=86554.02  bar_time=15:48 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221200-00  strike=86512.94  BTC=86554.02  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00156  medium=0.00260  long=0.00226  gk=0.00201
+  VOL 15m: raw=0.00201  scaled=0.00175  uncertainty=±0.00052
+  MODEL: time_scale=0.865  sigma_15m=0.00175  sigma_eff=0.00151
+  MODEL: d2=0.3146  sigma_15m=0.00175  delta=0.00041
+  MODEL: prob=0.6948  raw_band=[0.6566, 0.7555]  final_band=[0.6566, 0.7555]
+  EDGE: raw_buy=+0.1066  net_buy=+0.0866  raw_sell=-0.2155  net_sell=-0.2355
+[2026-09-22 15:49:02 UTC]   SIGNAL: BUY YES  prob=69.5%  reason=Signal qualifies.
+[2026-09-22 15:49:02 UTC]   ORDER: BUY 2 @ 0.5500  side=bid  [KXBTC15M-26SEP221200-00]  dry_run=True
+[2026-09-22 15:49:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:49:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  2 contracts @ 0.5500  [KXBTC15M-26SEP221200-00]  order_id=DRY-RUN
+[2026-09-22 15:50:02 UTC] 
+[15:50:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:50:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:51:02 UTC] 
+[15:51:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:51:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:52:02 UTC] 
+[15:52:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:52:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:53:02 UTC] 
+[15:53:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:53:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:54:02 UTC] 
+[15:54:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:54:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:55:02 UTC] 
+[15:55:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:55:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:56:02 UTC] 
+[15:56:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:56:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:57:02 UTC] 
+[15:57:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:57:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:58:02 UTC] 
+[15:58:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:58:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:59:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:00:02 UTC]   Outside window (opens 16:01 UTC)  | position open: True
+[2026-09-22 16:01:02 UTC]   ✓ Settled KXBTC15M-26SEP221200-00  P&L=$-1.14  Portfolio=$50.65
+[2026-09-22 16:01:02 UTC]   Outside window (opens 16:01 UTC)  | position open: False
+[2026-09-22 16:02:02 UTC] 
+[16:02:02 UTC] Window 16:01–16:14 UTC
+  STRIKE candidates: {'floor_strike': 86414.09}
+  STRIKE using field='floor_strike' value=86414.09
+  BID/ASK: yes_bid_dollars='0.5200'  yes_ask_dollars='0.5300'  → yes_bid=0.52  yes_ask=0.53
+  YFINANCE: fetched 3840 bars  latest=2026-09-22 16:01 UTC
+  PRICE: BTC=86419.46  bar_time=16:01 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221215-15  strike=86414.09  BTC=86419.46  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00201  medium=0.00263  long=0.00227  gk=0.00174
+  VOL 15m: raw=0.00205  scaled=0.00178  uncertainty=±0.00045
+  MODEL: time_scale=0.934  sigma_15m=0.00178  sigma_eff=0.00166
+  MODEL: d2=0.0374  sigma_15m=0.00178  delta=0.00045
+  MODEL: prob=0.5266  raw_band=[0.5214, 0.5355]  final_band=[0.5016, 0.5516]
+  EDGE: raw_buy=-0.0284  net_buy=-0.0484  raw_sell=-0.0316  net_sell=-0.0516
+[2026-09-22 16:02:02 UTC]   SIGNAL: PASS  prob=52.7%  reason=No edge: buy -4.84% (need 5%), sell -5.16% (need 13%).
+[2026-09-22 16:03:02 UTC] 
+[16:03:02 UTC] Window 16:01–16:14 UTC
+  STRIKE candidates: {'floor_strike': 86414.09}
+  STRIKE using field='floor_strike' value=86414.09
+  BID/ASK: yes_bid_dollars='0.7000'  yes_ask_dollars='0.7100'  → yes_bid=0.7  yes_ask=0.71
+  YFINANCE: fetched 3841 bars  latest=2026-09-22 16:02 UTC
+  PRICE: BTC=86482.36  bar_time=16:02 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221215-15  strike=86414.09  BTC=86482.36  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00200  medium=0.00263  long=0.00227  gk=0.00180
+  VOL 15m: raw=0.00207  scaled=0.00180  uncertainty=±0.00042
+  MODEL: time_scale=0.900  sigma_15m=0.00180  sigma_eff=0.00162
+  MODEL: d2=0.4883  sigma_15m=0.00180  delta=0.00038
+  MODEL: prob=0.7809  raw_band=[0.7367, 0.8405]  final_band=[0.7367, 0.8405]
+  EDGE: raw_buy=+0.0267  net_buy=+0.0067  raw_sell=-0.1405  net_sell=-0.1605
+[2026-09-22 16:03:02 UTC]   SIGNAL: PASS  prob=78.1%  reason=No edge: buy +0.67% (need 5%), sell -16.05% (need 13%).
+[2026-09-22 16:04:02 UTC] 
+[16:04:02 UTC] Window 16:01–16:14 UTC
+  STRIKE candidates: {'floor_strike': 86414.09}
+  STRIKE using field='floor_strike' value=86414.09
+  BID/ASK: yes_bid_dollars='0.6900'  yes_ask_dollars='0.7000'  → yes_bid=0.69  yes_ask=0.7
+  YFINANCE: fetched 3842 bars  latest=2026-09-22 16:03 UTC
+  PRICE: BTC=86498.82  bar_time=16:03 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221215-15  strike=86414.09  BTC=86498.82  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00201  medium=0.00264  long=0.00227  gk=0.00178
+  VOL 15m: raw=0.00206  scaled=0.00179  uncertainty=±0.00043
+  MODEL: time_scale=0.865  sigma_15m=0.00179  sigma_eff=0.00155
+  MODEL: d2=0.6328  sigma_15m=0.00179  delta=0.00035
+  MODEL: prob=0.8377  raw_band=[0.7923, 0.8930]  final_band=[0.7923, 0.8930]
+  EDGE: raw_buy=+0.0923  net_buy=+0.0723  raw_sell=-0.2030  net_sell=-0.2230
+[2026-09-22 16:04:02 UTC]   SIGNAL: BUY YES  prob=83.8%  reason=Signal qualifies.
+[2026-09-22 16:04:02 UTC]   ORDER: BUY 4 @ 0.7000  side=bid  [KXBTC15M-26SEP221215-15]  dry_run=True
+[2026-09-22 16:04:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:04:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  4 contracts @ 0.7000  [KXBTC15M-26SEP221215-15]  order_id=DRY-RUN
+[2026-09-22 16:05:02 UTC] 
+[16:05:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:05:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:06:02 UTC] 
+[16:06:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:06:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:07:02 UTC] 
+[16:07:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:07:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:08:02 UTC] 
+[16:08:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:08:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:09:02 UTC] 
+[16:09:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:09:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:10:02 UTC] 
+[16:10:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:10:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:11:02 UTC] 
+[16:11:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:11:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:12:02 UTC] 
+[16:12:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:12:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:13:02 UTC] 
+[16:13:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:13:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:14:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:15:02 UTC]   Outside window (opens 16:16 UTC)  | position open: True
+[2026-09-22 16:16:02 UTC]   ✓ Settled KXBTC15M-26SEP221215-15  P&L=$-2.86  Portfolio=$50.65
+[2026-09-22 16:16:02 UTC]   Outside window (opens 16:16 UTC)  | position open: False
+[2026-09-22 16:17:02 UTC] 
+[16:17:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.6000'  yes_ask_dollars='0.6100'  → yes_bid=0.6  yes_ask=0.61
+  YFINANCE: fetched 3855 bars  latest=2026-09-22 16:16 UTC
+  PRICE: BTC=86205.44  bar_time=16:16 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86205.44  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00260  medium=0.00270  long=0.00231  gk=0.00195
+  VOL 15m: raw=0.00232  scaled=0.00202  uncertainty=±0.00037
+  MODEL: time_scale=0.934  sigma_15m=0.00202  sigma_eff=0.00188
+  MODEL: d2=0.2205  sigma_15m=0.00202  delta=0.00040
+  MODEL: prob=0.6410  raw_band=[0.6178, 0.6754]  final_band=[0.6160, 0.6754]
+  EDGE: raw_buy=+0.0060  net_buy=-0.0140  raw_sell=-0.0754  net_sell=-0.0954
+[2026-09-22 16:17:02 UTC]   SIGNAL: PASS  prob=64.1%  reason=No edge: buy -1.40% (need 5%), sell -9.54% (need 13%).
+[2026-09-22 16:18:02 UTC] 
+[16:18:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.5000'  yes_ask_dollars='0.5100'  → yes_bid=0.5  yes_ask=0.51
+  YFINANCE: fetched 3856 bars  latest=2026-09-22 16:17 UTC
+  PRICE: BTC=86160.81  bar_time=16:17 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86160.81  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00257  medium=0.00270  long=0.00231  gk=0.00202
+  VOL 15m: raw=0.00234  scaled=0.00203  uncertainty=±0.00034
+  MODEL: time_scale=0.900  sigma_15m=0.00203  sigma_eff=0.00183
+  MODEL: d2=-0.0560  sigma_15m=0.00203  delta=0.00034
+  MODEL: prob=0.4662  raw_band=[0.4580, 0.4718]  final_band=[0.4412, 0.4912]
+  EDGE: raw_buy=-0.0688  net_buy=-0.0888  raw_sell=+0.0088  net_sell=-0.0112
+[2026-09-22 16:18:02 UTC]   SIGNAL: PASS  prob=46.6%  reason=No edge: buy -8.88% (need 5%), sell -1.12% (need 13%).
+[2026-09-22 16:19:02 UTC] 
+[16:19:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.4100'  yes_ask_dollars='0.4200'  → yes_bid=0.41  yes_ask=0.42
+  YFINANCE: fetched 3857 bars  latest=2026-09-22 16:18 UTC
+  PRICE: BTC=86113.15  bar_time=16:18 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86113.15  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00258  medium=0.00270  long=0.00231  gk=0.00203
+  VOL 15m: raw=0.00235  scaled=0.00204  uncertainty=±0.00033
+  MODEL: time_scale=0.865  sigma_15m=0.00204  sigma_eff=0.00176
+  MODEL: d2=-0.3717  sigma_15m=0.00204  delta=0.00030
+  MODEL: prob=0.2787  raw_band=[0.2403, 0.3079]  final_band=[0.2403, 0.3079]
+  EDGE: raw_buy=-0.1797  net_buy=-0.1997  raw_sell=+0.1021  net_sell=+0.0821
+[2026-09-22 16:19:02 UTC]   SIGNAL: PASS  prob=27.9%  reason=No edge: buy -19.97% (need 5%), sell +8.21% (need 13%).
+[2026-09-22 16:20:02 UTC] 
+[16:20:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.3200'  yes_ask_dollars='0.3300'  → yes_bid=0.32  yes_ask=0.33
+  YFINANCE: fetched 3858 bars  latest=2026-09-22 16:19 UTC
+  PRICE: BTC=86089.26  bar_time=16:19 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86089.26  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00259  medium=0.00271  long=0.00231  gk=0.00206
+  VOL 15m: raw=0.00237  scaled=0.00206  uncertainty=±0.00032
+  MODEL: time_scale=0.828  sigma_15m=0.00206  sigma_eff=0.00170
+  MODEL: d2=-0.5483  sigma_15m=0.00206  delta=0.00027
+  MODEL: prob=0.1969  raw_band=[0.1586, 0.2290]  final_band=[0.1586, 0.2290]
+  EDGE: raw_buy=-0.1714  net_buy=-0.1914  raw_sell=+0.0910  net_sell=+0.0710
+[2026-09-22 16:20:02 UTC]   SIGNAL: PASS  prob=19.7%  reason=No edge: buy -19.14% (need 5%), sell +7.10% (need 13%).
+[2026-09-22 16:21:02 UTC] 
+[16:21:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.4000'  yes_ask_dollars='0.4100'  → yes_bid=0.4  yes_ask=0.41
+  YFINANCE: fetched 3859 bars  latest=2026-09-22 16:20 UTC
+  PRICE: BTC=86105.65  bar_time=16:20 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86105.65  T_close=9.0m  T_settle=10.0m
+  VOL 15m: short=0.00258  medium=0.00270  long=0.00231  gk=0.00208
+  VOL 15m: raw=0.00237  scaled=0.00206  uncertainty=±0.00031
+  MODEL: time_scale=0.789  sigma_15m=0.00206  sigma_eff=0.00163
+  MODEL: d2=-0.4571  sigma_15m=0.00206  delta=0.00023
+  MODEL: prob=0.2366  raw_band=[0.2028, 0.2644]  final_band=[0.2028, 0.2644]
+  EDGE: raw_buy=-0.2072  net_buy=-0.2272  raw_sell=+0.1356  net_sell=+0.1156
+[2026-09-22 16:21:02 UTC]   SIGNAL: PASS  prob=23.7%  reason=No edge: buy -22.72% (need 5%), sell +11.56% (need 13%).
+[2026-09-22 16:22:02 UTC] 
+[16:22:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.5600'  yes_ask_dollars='0.5700'  → yes_bid=0.56  yes_ask=0.57
+  YFINANCE: fetched 3860 bars  latest=2026-09-22 16:21 UTC
+  PRICE: BTC=86185.57  bar_time=16:21 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86185.57  T_close=8.0m  T_settle=9.0m
+  VOL 15m: short=0.00258  medium=0.00269  long=0.00231  gk=0.00211
+  VOL 15m: raw=0.00238  scaled=0.00207  uncertainty=±0.00029
+  MODEL: time_scale=0.749  sigma_15m=0.00207  sigma_eff=0.00155
+  MODEL: d2=0.1193  sigma_15m=0.00207  delta=0.00020
+  MODEL: prob=0.5789  raw_band=[0.5703, 0.5899]  final_band=[0.5539, 0.6039]
+  EDGE: raw_buy=-0.0161  net_buy=-0.0361  raw_sell=-0.0439  net_sell=-0.0639
+[2026-09-22 16:22:02 UTC]   SIGNAL: PASS  prob=57.9%  reason=No edge: buy -3.61% (need 5%), sell -6.39% (need 13%).
+[2026-09-22 16:23:02 UTC] 
+[16:23:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.4000'  yes_ask_dollars='0.4100'  → yes_bid=0.4  yes_ask=0.41
+  YFINANCE: fetched 3861 bars  latest=2026-09-22 16:22 UTC
+  PRICE: BTC=86147.15  bar_time=16:22 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86147.15  T_close=7.0m  T_settle=8.0m
+  VOL 15m: short=0.00257  medium=0.00270  long=0.00231  gk=0.00211
+  VOL 15m: raw=0.00238  scaled=0.00206  uncertainty=±0.00029
+  MODEL: time_scale=0.706  sigma_15m=0.00206  sigma_eff=0.00146
+  MODEL: d2=-0.1793  sigma_15m=0.00206  delta=0.00018
+  MODEL: prob=0.3883  raw_band=[0.3733, 0.4003]  final_band=[0.3633, 0.4133]
+  EDGE: raw_buy=-0.0467  net_buy=-0.0667  raw_sell=-0.0133  net_sell=-0.0333
+[2026-09-22 16:23:02 UTC]   SIGNAL: PASS  prob=38.8%  reason=No edge: buy -6.67% (need 5%), sell -3.33% (need 13%).
+[2026-09-22 16:24:02 UTC] 
+[16:24:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.5000'  yes_ask_dollars='0.5100'  → yes_bid=0.5  yes_ask=0.51
+  YFINANCE: fetched 3862 bars  latest=2026-09-22 16:23 UTC
+  PRICE: BTC=86158.43  bar_time=16:23 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86158.43  T_close=6.0m  T_settle=7.0m
+  VOL 15m: short=0.00257  medium=0.00270  long=0.00231  gk=0.00211
+  VOL 15m: raw=0.00238  scaled=0.00207  uncertainty=±0.00029
+  MODEL: time_scale=0.660  sigma_15m=0.00207  sigma_eff=0.00136
+  MODEL: d2=-0.0955  sigma_15m=0.00207  delta=0.00015
+  MODEL: prob=0.4409  raw_band=[0.4332, 0.4470]  final_band=[0.4159, 0.4659]
+  EDGE: raw_buy=-0.0941  net_buy=-0.1141  raw_sell=+0.0341  net_sell=+0.0141
+[2026-09-22 16:24:02 UTC]   SIGNAL: PASS  prob=44.1%  reason=No edge: buy -11.41% (need 5%), sell +1.41% (need 13%).
+[2026-09-22 16:25:02 UTC] 
+[16:25:02 UTC] Window 16:16–16:29 UTC
+  STRIKE candidates: {'floor_strike': 86169.65}
+  STRIKE using field='floor_strike' value=86169.65
+  BID/ASK: yes_bid_dollars='0.5200'  yes_ask_dollars='0.5300'  → yes_bid=0.52  yes_ask=0.53
+  YFINANCE: fetched 3863 bars  latest=2026-09-22 16:24 UTC
+  PRICE: BTC=86229.74  bar_time=16:24 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221230-30  strike=86169.65  BTC=86229.74  T_close=5.0m  T_settle=6.0m
+  VOL 15m: short=0.00262  medium=0.00270  long=0.00231  gk=0.00210
+  VOL 15m: raw=0.00239  scaled=0.00207  uncertainty=±0.00030
+  MODEL: time_scale=0.611  sigma_15m=0.00207  sigma_eff=0.00127
+  MODEL: d2=0.5502  sigma_15m=0.00207  delta=0.00013
+  MODEL: prob=0.8069  raw_band=[0.7853, 0.8310]  final_band=[0.7819, 0.8319]
+  EDGE: raw_buy=+0.2519  net_buy=+0.2319  raw_sell=-0.3119  net_sell=-0.3319
+[2026-09-22 16:25:02 UTC]   SIGNAL: BUY YES  prob=80.7%  reason=Signal qualifies.
+[2026-09-22 16:25:02 UTC]   ORDER: BUY 5 @ 0.5300  side=bid  [KXBTC15M-26SEP221230-30]  dry_run=True
+[2026-09-22 16:25:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:25:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  5 contracts @ 0.5300  [KXBTC15M-26SEP221230-30]  order_id=DRY-RUN
+[2026-09-22 16:26:02 UTC] 
+[16:26:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:26:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221230-30] — skipping signal.
+[2026-09-22 16:27:02 UTC] 
+[16:27:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:27:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221230-30] — skipping signal.
+[2026-09-22 16:28:02 UTC] 
+[16:28:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:28:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221230-30] — skipping signal.
+[2026-09-22 16:29:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:30:02 UTC]   Outside window (opens 16:31 UTC)  | position open: True
+[2026-09-22 16:31:02 UTC]   ✓ Settled KXBTC15M-26SEP221230-30  P&L=$-2.74  Portfolio=$50.65
+[2026-09-22 16:31:02 UTC]   Outside window (opens 16:31 UTC)  | position open: False
+[2026-09-22 16:32:02 UTC] 
+[16:32:02 UTC] Window 16:31–16:44 UTC
+  STRIKE candidates: {'floor_strike': 86114.19}
+  STRIKE using field='floor_strike' value=86114.19
+  BID/ASK: yes_bid_dollars='0.4100'  yes_ask_dollars='0.4200'  → yes_bid=0.41  yes_ask=0.42
+  YFINANCE: fetched 3870 bars  latest=2026-09-22 16:31 UTC
+  PRICE: BTC=86103.00  bar_time=16:31 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221245-45  strike=86114.19  BTC=86103.00  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00124  medium=0.00268  long=0.00231  gk=0.00201
+  VOL 15m: raw=0.00194  scaled=0.00168  uncertainty=±0.00072
+  MODEL: time_scale=0.934  sigma_15m=0.00168  sigma_eff=0.00157
+  MODEL: d2=-0.0828  sigma_15m=0.00168  delta=0.00067
+  MODEL: prob=0.4490  raw_band=[0.4105, 0.4648]  final_band=[0.4105, 0.4740]
+  EDGE: raw_buy=-0.0095  net_buy=-0.0295  raw_sell=-0.0640  net_sell=-0.0840
+[2026-09-22 16:32:02 UTC]   SIGNAL: PASS  prob=44.9%  reason=No edge: buy -2.95% (need 5%), sell -8.40% (need 13%).
+[2026-09-22 16:33:02 UTC] 
+[16:33:02 UTC] Window 16:31–16:44 UTC
+  STRIKE candidates: {'floor_strike': 86114.19}
+  STRIKE using field='floor_strike' value=86114.19
+  BID/ASK: yes_bid_dollars='0.5300'  yes_ask_dollars='0.5400'  → yes_bid=0.53  yes_ask=0.54
+  YFINANCE: fetched 3871 bars  latest=2026-09-22 16:32 UTC
+  PRICE: BTC=86099.28  bar_time=16:32 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221245-45  strike=86114.19  BTC=86099.28  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00122  medium=0.00268  long=0.00231  gk=0.00205
+  VOL 15m: raw=0.00194  scaled=0.00169  uncertainty=±0.00073
+  MODEL: time_scale=0.900  sigma_15m=0.00169  sigma_eff=0.00152
+  MODEL: d2=-0.1139  sigma_15m=0.00169  delta=0.00061
+  MODEL: prob=0.4292  raw_band=[0.3820, 0.4499]  final_band=[0.3820, 0.4542]
+  EDGE: raw_buy=-0.1580  net_buy=-0.1780  raw_sell=+0.0758  net_sell=+0.0558
+[2026-09-22 16:33:02 UTC]   SIGNAL: PASS  prob=42.9%  reason=No edge: buy -17.80% (need 5%), sell +5.58% (need 13%).
+[2026-09-22 16:34:02 UTC] 
+[16:34:02 UTC] Window 16:31–16:44 UTC
+  STRIKE candidates: {'floor_strike': 86114.19}
+  STRIKE using field='floor_strike' value=86114.19
+  BID/ASK: yes_bid_dollars='0.5300'  yes_ask_dollars='0.5400'  → yes_bid=0.53  yes_ask=0.54
+  YFINANCE: fetched 3872 bars  latest=2026-09-22 16:33 UTC
+  PRICE: BTC=86131.42  bar_time=16:33 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221245-45  strike=86114.19  BTC=86131.42  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00138  medium=0.00268  long=0.00231  gk=0.00203
+  VOL 15m: raw=0.00198  scaled=0.00172  uncertainty=±0.00065
+  MODEL: time_scale=0.865  sigma_15m=0.00172  sigma_eff=0.00149
+  MODEL: d2=0.1342  sigma_15m=0.00172  delta=0.00050
+  MODEL: prob=0.5883  raw_band=[0.5671, 0.6294]  final_band=[0.5633, 0.6294]
+  EDGE: raw_buy=+0.0233  net_buy=+0.0033  raw_sell=-0.0994  net_sell=-0.1194
+[2026-09-22 16:34:02 UTC]   SIGNAL: PASS  prob=58.8%  reason=No edge: buy +0.33% (need 5%), sell -11.94% (need 13%).
+[2026-09-22 16:35:02 UTC] 
+[16:35:02 UTC] Window 16:31–16:44 UTC
+  STRIKE candidates: {'floor_strike': 86114.19}
+  STRIKE using field='floor_strike' value=86114.19
+  BID/ASK: yes_bid_dollars='0.5300'  yes_ask_dollars='0.5400'  → yes_bid=0.53  yes_ask=0.54
+  YFINANCE: fetched 3873 bars  latest=2026-09-22 16:34 UTC
+  PRICE: BTC=86163.28  bar_time=16:34 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221245-45  strike=86114.19  BTC=86163.28  T_close=10.0m  T_settle=11.0m
+  VOL 15m: short=0.00154  medium=0.00269  long=0.00232  gk=0.00199
+  VOL 15m: raw=0.00202  scaled=0.00175  uncertainty=±0.00057
+  MODEL: time_scale=0.828  sigma_15m=0.00175  sigma_eff=0.00145
+  MODEL: d2=0.3927  sigma_15m=0.00175  delta=0.00040
+  MODEL: prob=0.7358  raw_band=[0.6914, 0.8031]  final_band=[0.6914, 0.8031]
+  EDGE: raw_buy=+0.1514  net_buy=+0.1314  raw_sell=-0.2731  net_sell=-0.2931
+[2026-09-22 16:35:02 UTC]   SIGNAL: BUY YES  prob=73.6%  reason=Signal qualifies.
+[2026-09-22 16:35:02 UTC]   ORDER: BUY 3 @ 0.5400  side=bid  [KXBTC15M-26SEP221245-45]  dry_run=True
+[2026-09-22 16:35:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:35:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  3 contracts @ 0.5400  [KXBTC15M-26SEP221245-45]  order_id=DRY-RUN
+[2026-09-22 16:36:02 UTC] 
+[16:36:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:36:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:37:02 UTC] 
+[16:37:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:37:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:38:02 UTC] 
+[16:38:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:38:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:39:02 UTC] 
+[16:39:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:39:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:40:02 UTC] 
+[16:40:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:40:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:41:02 UTC] 
+[16:41:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:41:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:42:02 UTC] 
+[16:42:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:42:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:43:02 UTC] 
+[16:43:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:43:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:44:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:45:02 UTC]   Outside window (opens 16:46 UTC)  | position open: True
+[2026-09-22 16:46:02 UTC]   ✓ Settled KXBTC15M-26SEP221245-45  P&L=$+1.32  Portfolio=$50.65
+[2026-09-22 16:46:02 UTC]   Outside window (opens 16:46 UTC)  | position open: False
+[2026-09-22 16:47:02 UTC] 
+[16:47:02 UTC] Window 16:46–16:59 UTC
+  STRIKE candidates: {'floor_strike': 86262.42}
+  STRIKE using field='floor_strike' value=86262.42
+  BID/ASK: yes_bid_dollars='0.4400'  yes_ask_dollars='0.4500'  → yes_bid=0.44  yes_ask=0.45
+  YFINANCE: fetched 3885 bars  latest=2026-09-22 16:46 UTC
+  PRICE: BTC=86239.26  bar_time=16:46 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221300-00  strike=86262.42  BTC=86239.26  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00188  medium=0.00271  long=0.00232  gk=0.00159
+  VOL 15m: raw=0.00197  scaled=0.00171  uncertainty=±0.00056
+  MODEL: time_scale=0.934  sigma_15m=0.00171  sigma_eff=0.00160
+  MODEL: d2=-0.1684  sigma_15m=0.00171  delta=0.00054
+  MODEL: prob=0.3951  raw_band=[0.3438, 0.4215]  final_band=[0.3438, 0.4215]
+  EDGE: raw_buy=-0.1062  net_buy=-0.1262  raw_sell=+0.0185  net_sell=-0.0015
+[2026-09-22 16:47:02 UTC]   SIGNAL: PASS  prob=39.5%  reason=No edge: buy -12.62% (need 5%), sell -0.15% (need 13%).
+[2026-09-22 16:48:02 UTC] 
+[16:48:02 UTC] Window 16:46–16:59 UTC
+  STRIKE candidates: {'floor_strike': 86262.42}
+  STRIKE using field='floor_strike' value=86262.42
+  BID/ASK: yes_bid_dollars='0.4300'  yes_ask_dollars='0.4400'  → yes_bid=0.43  yes_ask=0.44
+  YFINANCE: fetched 3886 bars  latest=2026-09-22 16:47 UTC
+  PRICE: BTC=86221.63  bar_time=16:47 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221300-00  strike=86262.42  BTC=86221.63  T_close=12.0m  T_settle=13.0m
+  VOL 15m: short=0.00186  medium=0.00271  long=0.00232  gk=0.00159
+  VOL 15m: raw=0.00196  scaled=0.00170  uncertainty=±0.00056
+  MODEL: time_scale=0.900  sigma_15m=0.00170  sigma_eff=0.00153
+  MODEL: d2=-0.3083  sigma_15m=0.00170  delta=0.00048
+  MODEL: prob=0.3127  raw_band=[0.2400, 0.3551]  final_band=[0.2400, 0.3551]
+  EDGE: raw_buy=-0.2000  net_buy=-0.2200  raw_sell=+0.0749  net_sell=+0.0549
+[2026-09-22 16:48:02 UTC]   SIGNAL: PASS  prob=31.3%  reason=No edge: buy -22.00% (need 5%), sell +5.49% (need 13%).
+[2026-09-22 16:49:02 UTC] 
+[16:49:02 UTC] Window 16:46–16:59 UTC
+  STRIKE candidates: {'floor_strike': 86262.42}
+  STRIKE using field='floor_strike' value=86262.42
+  BID/ASK: yes_bid_dollars='0.5100'  yes_ask_dollars='0.5200'  → yes_bid=0.51  yes_ask=0.52
+  YFINANCE: fetched 3887 bars  latest=2026-09-22 16:48 UTC
+  PRICE: BTC=86304.79  bar_time=16:48 UTC  age=62s
+  MARKET: ticker=KXBTC15M-26SEP221300-00  strike=86262.42  BTC=86304.79  T_close=11.0m  T_settle=12.0m
+  VOL 15m: short=0.00200  medium=0.00271  long=0.00232  gk=0.00168
+  VOL 15m: raw=0.00204  scaled=0.00177  uncertainty=±0.00051
+  MODEL: time_scale=0.865  sigma_15m=0.00177  sigma_eff=0.00153
+  MODEL: d2=0.3202  sigma_15m=0.00177  delta=0.00041
+  MODEL: prob=0.6979  raw_band=[0.6600, 0.7572]  final_band=[0.6600, 0.7572]
+  EDGE: raw_buy=+0.1400  net_buy=+0.1200  raw_sell=-0.2472  net_sell=-0.2672
+[2026-09-22 16:49:02 UTC]   SIGNAL: BUY YES  prob=69.8%  reason=Signal qualifies.
+[2026-09-22 16:49:02 UTC]   ORDER: BUY 3 @ 0.5200  side=bid  [KXBTC15M-26SEP221300-00]  dry_run=True
+[2026-09-22 16:49:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:49:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  3 contracts @ 0.5200  [KXBTC15M-26SEP221300-00]  order_id=DRY-RUN
+[2026-09-22 16:50:02 UTC] 
+[16:50:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:50:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:51:02 UTC] 
+[16:51:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:51:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:52:02 UTC] 
+[16:52:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:52:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:53:02 UTC] 
+[16:53:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:53:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:54:02 UTC] 
+[16:54:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:54:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:55:02 UTC] 
+[16:55:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:55:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:56:02 UTC] 
+[16:56:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:56:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:57:02 UTC] 
+[16:57:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:57:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:58:02 UTC] 
+[16:58:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:58:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:59:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 17:00:02 UTC]   Outside window (opens 17:01 UTC)  | position open: True
+[2026-09-22 17:01:02 UTC]   ✓ Settled KXBTC15M-26SEP221300-00  P&L=$+1.38  Portfolio=$50.65
+[2026-09-22 17:01:02 UTC]   Outside window (opens 17:01 UTC)  | position open: False
+[2026-09-22 17:02:02 UTC] 
+[17:02:02 UTC] Window 17:01–17:14 UTC
+  STRIKE candidates: {'floor_strike': 86458.76}
+  STRIKE using field='floor_strike' value=86458.76
+  BID/ASK: yes_bid_dollars='0.5800'  yes_ask_dollars='0.5900'  → yes_bid=0.58  yes_ask=0.59
+  YFINANCE: fetched 3900 bars  latest=2026-09-22 17:01 UTC
+  PRICE: BTC=86508.63  bar_time=17:01 UTC  age=63s
+  MARKET: ticker=KXBTC15M-26SEP221315-15  strike=86458.76  BTC=86508.63  T_close=13.0m  T_settle=14.0m
+  VOL 15m: short=0.00157  medium=0.00277  long=0.00234  gk=0.00167
+  VOL 15m: raw=0.00192  scaled=0.00167  uncertainty=±0.00060
+  MODEL: time_scale=0.934  sigma_15m=0.00167  sigma_eff=0.00156
+  MODEL: d2=0.3703  sigma_15m=0.00167  delta=0.00057
+  MODEL: prob=0.7244  raw_band=[0.6706, 0.8197]  final_band=[0.6706, 0.8197]
+  EDGE: raw_buy=+0.0806  net_buy=+0.0606  raw_sell=-0.2397  net_sell=-0.2597
+[2026-09-22 17:02:02 UTC]   SIGNAL: BUY YES  prob=72.4%  reason=Signal qualifies.
+[2026-09-22 17:02:02 UTC]   ORDER: BUY 2 @ 0.5900  side=bid  [KXBTC15M-26SEP221315-15]  dry_run=True
+[2026-09-22 17:02:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 17:02:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  2 contracts @ 0.5900  [KXBTC15M-26SEP221315-15]  order_id=DRY-RUN
+[2026-09-22 17:03:02 UTC] 
+[17:03:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:03:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:04:02 UTC] 
+[17:04:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:04:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:05:02 UTC] 
+[17:05:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:05:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:06:02 UTC] 
+[17:06:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:06:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:07:02 UTC] 
+[17:07:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:07:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:08:02 UTC] 
+[17:08:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:08:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:09:02 UTC] 
+[17:09:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:09:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
