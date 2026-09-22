@@ -86,8 +86,8 @@ CONTRACT_VALUE        = 1.00
 HTTP_TIMEOUT          = 20
 KELLY_FRACTION        = 0.5
 MAX_POSITION_FRACTION = 0.10
-MIN_NET_EDGE_BUY      = 0.05
-MIN_NET_EDGE_SELL     = 0.13
+MIN_NET_EDGE_BUY      = 0.06
+MIN_NET_EDGE_SELL     = 0.08
 
 # ── Model parameters ──────────────────────────────────────────────────────────
 
