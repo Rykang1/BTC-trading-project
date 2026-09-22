@@ -1,29 +1,14 @@
 """
-live_trade_run.py
+live_trading.py
 
 LIVE trading engine for KXBTC15M — trades real money via Kalshi API.
 
 ⚠️  THIS TRADES REAL MONEY. Verify paper trading is profitable before use.
-⚠️  Test on Kalshi demo first: set KALSHI_BASE_URL in .env to demo endpoint.
-
-Setup:
-    1. Fund your Kalshi account at kalshi.com
-    2. Ensure API key has trading permissions (Settings → API Keys)
-    3. Set in .env:
-         KALSHI_API_KEY_ID=...
-         KALSHI_PRIVATE_KEY_PATH=...
-         KALSHI_BASE_URL=https://external-api.kalshi.com/trade-api/v2
-    4. For demo testing first:
-         KALSHI_BASE_URL=https://external-api.demo.kalshi.co/trade-api/v2
-    5. pip install gspread google-auth  (optional, for Sheets logging)
 
 Usage:
-    python live_trade_run.py
-    python live_trade_run.py --reset
-    python live_trade_run.py --dry-run   # signals only, no orders placed
-
-Cloud deployment (perpetual):
-    See DEPLOYMENT.md or the instructions printed at the bottom of this file.
+    python live_trading.py
+    python live_trading.py --reset
+    python live_trading.py --dry-run
 """
 
 from __future__ import annotations
@@ -37,6 +22,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 from dotenv import load_dotenv
@@ -59,7 +45,7 @@ LOG_FILE    = RESULTS_DIR / "live_log.txt"
 # ── Config ────────────────────────────────────────────────────────────────────
 
 CONTRACT_VALUE    = 1.00
-RUN_DELAY_SECONDS = 75   # seconds after 15-min boundary before first signal check
+RUN_DELAY_SECONDS = 75
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
@@ -83,8 +69,7 @@ def tg(message: str) -> None:
 # ── Logging ───────────────────────────────────────────────────────────────────
 
 def log(msg: str) -> None:
-    """Write to stdout and append to log file with timestamp."""
-    ts  = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    ts   = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     line = f"[{ts}] {msg}"
     print(line)
     try:
@@ -127,7 +112,6 @@ def load_state() -> dict:
     if STATE_FILE.exists():
         with open(STATE_FILE) as f:
             return json.load(f)
-    # Bootstrap from Kalshi balance on first run
     balance = fetch_kalshi_balance()
     log(f"First run — fetched Kalshi balance: ${balance:.2f}")
     return {
@@ -165,12 +149,10 @@ def reset_state() -> dict:
     return state
 
 
-# ── Kalshi portfolio API ──────────────────────────────────────────────────────
+# ── Kalshi API ────────────────────────────────────────────────────────────────
 
 def kalshi_post(endpoint: str, body: dict) -> dict:
-    """Authenticated POST to Kalshi API."""
     url  = f"{KALSHI_BASE_URL}/{endpoint.lstrip('/')}"
-    from urllib.parse import urlparse
     path = urlparse(url).path
     hdrs = _sign("POST", path)
     hdrs["Content-Type"] = "application/json"
@@ -180,9 +162,7 @@ def kalshi_post(endpoint: str, body: dict) -> dict:
 
 
 def kalshi_delete(endpoint: str) -> dict:
-    """Authenticated DELETE to Kalshi API (for order cancellation)."""
     url  = f"{KALSHI_BASE_URL}/{endpoint.lstrip('/')}"
-    from urllib.parse import urlparse
     path = urlparse(url).path
     hdrs = _sign("DELETE", path)
     resp = requests.delete(url, headers=hdrs, timeout=20)
@@ -191,10 +171,8 @@ def kalshi_delete(endpoint: str) -> dict:
 
 
 def fetch_kalshi_balance() -> float:
-    """Fetch current available balance from Kalshi portfolio."""
     try:
         data = kalshi_get("/portfolio/balance", auth=True)
-        # Balance returned in cents as integer
         balance_cents = (
             data.get("balance")
             or data.get("available_balance")
@@ -207,72 +185,84 @@ def fetch_kalshi_balance() -> float:
         return 0.0
 
 
-def fetch_kalshi_positions() -> list:
-    """Fetch current open positions from Kalshi."""
-    try:
-        data = kalshi_get("/portfolio/positions", auth=True)
-        return data.get("market_positions", data.get("positions", []))
-    except Exception as e:
-        log(f"WARNING: Could not fetch positions: {e}")
-        return []
-
+# ── Order placement ───────────────────────────────────────────────────────────
 
 def place_order(
     ticker: str,
-    side: str,        # "yes"
-    action: str,      # "buy" or "sell"
+    action: str,         # "buy" or "sell"
     n_contracts: int,
     price_dollars: float,
     dry_run: bool = False,
 ) -> dict | None:
     """
-    Place a limit order on Kalshi.
+    Place a limit order via Kalshi V2 API.
+    POST /portfolio/events/orders
 
-    For BUY YES:  side="yes", action="buy",  yes_price = ask price in cents
-    For SELL YES: side="yes", action="sell", yes_price = bid price in cents
+    BUY YES  → side="bid", price = yes_ask
+    SELL YES → side="ask", price = yes_bid
 
-    Prices are integers in cents (e.g. 0.47 → 47).
-    Uses IOC (immediate-or-cancel) so unfilled contracts are cancelled instantly
-    rather than resting in the book where they could fill later at a bad time.
+    V2 confirmed field spec (docs.kalshi.com, verified 2026-09-22):
+        ticker                     : market ticker string
+        client_order_id            : UUID string  (required — idempotency key)
+        side                       : "bid" | "ask"
+        count                      : string integer e.g. "21"
+        price                      : decimal dollar string e.g. "0.4700"
+        time_in_force              : "good_till_canceled"
+        self_trade_prevention_type : "taker_at_cross"
 
-    Returns the order response dict, or None on failure.
+    V2 response is FLAT — no {"order": ...} wrapper.
+    Key response fields: order_id, fill_count, remaining_count, price
     """
-    yes_price_cents = round(price_dollars * 100)
-    yes_price_cents = max(1, min(99, yes_price_cents))
+    side      = "bid" if action == "buy" else "ask"
+    price_str = f"{price_dollars:.4f}"
 
     body = {
-        "ticker":                        ticker,
-        "side":                          "bid" if action == "buy" else "ask",
-        "count":                         str(n_contracts),
-        "price":                         f"{price_dollars:.4f}",
-        "time_in_force":                 "ioc",
-        "self_trade_prevention_type":    "taker_at_cross",
-        "client_order_id":               str(uuid.uuid4()),
+        "ticker":                         ticker,
+        "client_order_id":                str(uuid.uuid4()),
+        "side":                           side,
+        "count":                          str(n_contracts),
+        "price":                          price_str,
+        "time_in_force":                  "good_till_canceled",
+        "self_trade_prevention_type":     "taker_at_cross",
     }
-    log(f"  ORDER: {action.upper()} {n_contracts} YES @ {yes_price_cents}¢  "
-        f"[{ticker}]  dry_run={dry_run}")
+
+    log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
+        f"side={side}  [{ticker}]  dry_run={dry_run}")
 
     if dry_run:
         log("  DRY RUN — order not submitted")
-        return {"order": {"order_id": "DRY-RUN", "fill_count": 0,
-                           "remaining_count": n_contracts, "yes_price": yes_price_cents}}
+        return {
+            "order_id":        "DRY-RUN",
+            "fill_count":      n_contracts,
+            "remaining_count": 0,
+            "price":           price_str,
+        }
 
     try:
-        resp = kalshi_post("/portfolio/events/orders", body)        
-        order = resp.get("order", resp)
-        fill_count = int(order.get("fill_count", 0))
-        remaining  = int(order.get("remaining_count", n_contracts))
-        fill_price = float(order.get("yes_price", yes_price_cents)) / 100.0
+        resp = kalshi_post("/portfolio/events/orders", body)
 
-        log(f"  ORDER PLACED: id={order.get('order_id')}  "
+        # V2 response is flat — extract directly
+        order_id   = resp.get("order_id", "unknown")
+        fill_count = int(resp.get("fill_count", 0))
+        remaining  = int(resp.get("remaining_count", n_contracts))
+        fill_price = resp.get("price", price_str)
+
+        log(f"  ORDER PLACED: id={order_id}  "
             f"filled={fill_count}/{n_contracts}  remaining={remaining}  "
-            f"fill_price={fill_price:.2%}")
+            f"fill_price={fill_price}")
 
         if fill_count == 0:
-            log("  WARNING: Order placed but zero contracts filled (IOC expired)")
+            # Order resting in book — cancel it immediately
+            log("  WARNING: zero contracts filled — cancelling resting order")
+            try:
+                kalshi_delete(f"/portfolio/events/orders/{order_id}")
+                log(f"  Resting order {order_id} cancelled")
+            except Exception as ce:
+                log(f"  Could not cancel resting order: {ce}")
             return None
 
         return resp
+
     except requests.HTTPError as e:
         log(f"  ORDER ERROR: {e.response.status_code} {e.response.text}")
         tg(f"⚠️ <b>Order error</b>\n{e.response.status_code}: {e.response.text[:200]}")
@@ -286,7 +276,6 @@ def place_order(
 # ── Settlement ────────────────────────────────────────────────────────────────
 
 def fetch_settlement(ticker: str) -> float | None:
-    """Return settlement price or -1.0 if settled without price, None if not yet settled."""
     try:
         data   = kalshi_get(f"/markets/{ticker}")
         market = data.get("market", data)
@@ -301,7 +290,7 @@ def fetch_settlement(ticker: str) -> float | None:
         return None
 
 
-def settle_position(state: dict, now: datetime, dry_run: bool = False) -> dict | None:
+def settle_position(state: dict, now: datetime) -> dict | None:
     pos = state.get("open_position")
     if pos is None:
         return None
@@ -312,8 +301,8 @@ def settle_position(state: dict, now: datetime, dry_run: bool = False) -> dict |
     if now < close_time:
         return None
 
-    ticker     = pos["ticker"]
-    settlement = fetch_settlement(ticker)
+    ticker      = pos["ticker"]
+    settlement  = fetch_settlement(ticker)
     if settlement is None:
         return None
 
@@ -343,9 +332,9 @@ def settle_position(state: dict, now: datetime, dry_run: bool = False) -> dict |
     net_pnl          = gross_pnl - total_fee
     portfolio_before = state["portfolio_value"]
 
-    # Sync with real Kalshi balance rather than tracking locally
-    real_balance     = fetch_kalshi_balance()
-    portfolio_after  = real_balance if real_balance > 0 else portfolio_before + net_pnl
+    # Sync with real Kalshi balance
+    real_balance    = fetch_kalshi_balance()
+    portfolio_after = real_balance if real_balance > 0 else portfolio_before + net_pnl
 
     state["portfolio_value"]   = portfolio_after
     state["available_balance"] = portfolio_after
@@ -393,7 +382,7 @@ def current_market_window(now: datetime) -> tuple[datetime, datetime]:
     bucket      = (now.minute // 15) * 15
     boundary    = now.replace(minute=bucket, second=0, microsecond=0)
     window_open = boundary + timedelta(seconds=RUN_DELAY_SECONDS)
-    window_close= boundary + timedelta(minutes=14)  # stop 1 min before boundary
+    window_close= boundary + timedelta(minutes=14)
     return window_open, window_close
 
 
@@ -429,8 +418,8 @@ def run(state: dict, dry_run: bool = False) -> None:
         window_open, window_close = current_market_window(now)
         in_window = window_open <= now < window_close
 
-        # ── A. Always try to settle ───────────────────────────────────────────
-        settled_row = settle_position(state, now, dry_run)
+        # ── A. Always try to settle open position ─────────────────────────────
+        settled_row = settle_position(state, now)
         if settled_row:
             log_row(settled_row)
             save_state(state)
@@ -450,10 +439,10 @@ def run(state: dict, dry_run: bool = False) -> None:
                 f"W:{state['win_count']} / L:{state['loss_count']}"
             )
 
-        # ── B. Outside window — sleep 1 min then retry ────────────────────────
+        # ── B. Outside window — sleep 1 min and retry ─────────────────────────
         if not in_window:
             log(f"  Outside window "
-                f"({'opens ' + window_open.strftime('%H:%M') if now < window_open else 'closed'})"
+                f"({'opens ' + window_open.strftime('%H:%M UTC') if now < window_open else 'closed'})"
                 f"  | position open: {bool(state['open_position'])}")
             sleep_until_next_minute()
             continue
@@ -461,7 +450,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         log(f"\n[{now.strftime('%H:%M:%S UTC')}] "
             f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}")
 
-        # ── C. Skip if holding ────────────────────────────────────────────────
+        # ── C. Skip signal if already holding ────────────────────────────────
         if state["open_position"] is not None:
             pos = state["open_position"]
             log(f"  Holding: {pos['direction']} {pos['n_contracts']} "
@@ -485,7 +474,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         decision = signal.get("decision", "PASS")
         log(f"  SIGNAL: {decision}  "
             f"prob={signal.get('model_prob', 0):.1%}  "
-            f"reason={signal.get('reason', '')[:60]}")
+            f"reason={signal.get('reason', '')[:80]}")
 
         # ── E. Log PASS ───────────────────────────────────────────────────────
         if decision == "PASS":
@@ -506,14 +495,13 @@ def run(state: dict, dry_run: bool = False) -> None:
             continue
 
         # ── F. Place real order ───────────────────────────────────────────────
-        direction    = signal["decision"]    # "BUY YES" or "SELL YES"
-        n_contracts  = signal["n_contracts"]
-        trade_price  = signal["trade_price"] # float in [0,1]
-        action       = "buy" if direction == "BUY YES" else "sell"
+        direction   = signal["decision"]    # "BUY YES" or "SELL YES"
+        n_contracts = signal["n_contracts"]
+        trade_price = signal["trade_price"] # float in [0, 1]
+        action      = "buy" if direction == "BUY YES" else "sell"
 
         order_resp = place_order(
             ticker        = signal["ticker"],
-            side          = "yes",
             action        = action,
             n_contracts   = n_contracts,
             price_dollars = trade_price,
@@ -525,14 +513,13 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        order      = order_resp.get("order", order_resp)
-        order_id   = order.get("order_id", "unknown")
-        fill_count = int(order.get("fill_count", n_contracts))
-        fill_price = float(order.get("yes_price", round(trade_price * 100))) / 100.0
+        # V2 response is flat — no {"order": ...} wrapper
+        order_id   = order_resp.get("order_id", "unknown")
+        fill_count = int(order_resp.get("fill_count", n_contracts))
+        fill_price = float(order_resp.get("price", trade_price))
 
-        # Use actual fill count and price if different from signal
         actual_allocation = fill_count * CONTRACT_VALUE
-        actual_fee        = signal["total_fee"] * (fill_count / n_contracts)
+        actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
 
         position = {
             "trade_id":          f"T{trade_id_counter:04d}",
@@ -562,8 +549,9 @@ def run(state: dict, dry_run: bool = False) -> None:
         save_state(state)
         trade_id_counter += 1
 
-        log(f"\n  → LIVE ORDER: {direction}  {fill_count} contracts  "
-            f"@ {fill_price:.2%}  [{signal['ticker']}]  order_id={order_id}")
+        log(f"\n  → ORDER PLACED [{mode}]: {direction}  "
+            f"{fill_count} contracts @ {fill_price:.4f}  "
+            f"[{signal['ticker']}]  order_id={order_id}")
 
         tg(
             f"📈 <b>Position opened [{mode}]</b>\n"
@@ -572,7 +560,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             f"Strike: ${signal['strike']:,.2f}  |  BTC: ${signal['origin_price']:,.2f}\n"
             f"Model P(YES): {signal['model_prob']:.1%}  "
             f"[{signal['prob_low']:.1%}, {signal['prob_high']:.1%}]\n"
-            f"Fill: {fill_count} contracts @ {fill_price:.1%}\n"
+            f"Fill: {fill_count} contracts @ {fill_price:.4f}\n"
             f"Net edge: {signal['net_edge']:+.1%}\n"
             f"Order ID: {order_id}\n"
             f"Closes: {signal['close_time'].strftime('%H:%M UTC')}"
