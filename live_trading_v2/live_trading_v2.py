@@ -1,0 +1,595 @@
+"""
+live_trading.py
+
+LIVE trading engine for KXBTC15M — trades real money via Kalshi API.
+
+⚠️  THIS TRADES REAL MONEY. Verify paper trading is profitable before use.
+
+Usage:
+    python live_trading.py
+    python live_trading.py --reset
+    python live_trading.py --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import sys
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+from dotenv import load_dotenv
+
+# ── Path setup ────────────────────────────────────────────────────────────────
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+load_dotenv(ROOT / ".env")
+
+from edge_v2 import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
+
+# ── Paths ─────────────────────────────────────────────────────────────────────
+
+RESULTS_DIR = ROOT / "live_results"
+TRADES_CSV  = RESULTS_DIR / "live_trades.csv"
+STATE_FILE  = RESULTS_DIR / "live_state.json"
+LOG_FILE    = RESULTS_DIR / "live_log.txt"
+
+# ── Config ────────────────────────────────────────────────────────────────────
+
+CONTRACT_VALUE    = 1.00
+RUN_DELAY_SECONDS = 75
+
+# ── Telegram ──────────────────────────────────────────────────────────────────
+
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
+
+def tg(message: str) -> None:
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+            json={"chat_id": TELEGRAM_CHAT_ID, "text": message, "parse_mode": "HTML"},
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+def log(msg: str) -> None:
+    ts   = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    line = f"[{ts}] {msg}"
+    print(line)
+    try:
+        RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        with open(LOG_FILE, "a") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+# ── CSV ───────────────────────────────────────────────────────────────────────
+
+TRADE_COLUMNS = [
+    "trade_id", "entered_at", "settled_at", "ticker", "strike",
+    "direction", "n_contracts", "trade_price", "dollar_allocation",
+    "total_fee", "net_cost", "model_prob", "prob_low", "prob_high",
+    "raw_edge", "net_edge", "origin_price", "settlement_price",
+    "settled_yes", "pnl", "portfolio_before", "portfolio_after",
+    "kalshi_order_id", "fill_price", "fill_count", "pass_reason",
+]
+
+
+def ensure_csv() -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    if not TRADES_CSV.exists():
+        with open(TRADES_CSV, "w", newline="") as f:
+            csv.DictWriter(f, fieldnames=TRADE_COLUMNS).writeheader()
+
+
+def log_row(row: dict) -> None:
+    ensure_csv()
+    with open(TRADES_CSV, "a", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=TRADE_COLUMNS)
+        writer.writerow({col: row.get(col, "") for col in TRADE_COLUMNS})
+
+
+# ── State ─────────────────────────────────────────────────────────────────────
+
+def load_state() -> dict:
+    if STATE_FILE.exists():
+        with open(STATE_FILE) as f:
+            return json.load(f)
+    balance = fetch_kalshi_balance()
+    log(f"First run — fetched Kalshi balance: ${balance:.2f}")
+    return {
+        "portfolio_value":   balance,
+        "available_balance": balance,
+        "trade_count":       0,
+        "win_count":         0,
+        "loss_count":        0,
+        "total_pnl":         0.0,
+        "open_position":     None,
+    }
+
+
+def save_state(state: dict) -> None:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    with open(STATE_FILE, "w") as f:
+        json.dump(state, f, indent=2, default=str)
+
+
+def reset_state() -> dict:
+    balance = fetch_kalshi_balance()
+    state = {
+        "portfolio_value":   balance,
+        "available_balance": balance,
+        "trade_count":       0,
+        "win_count":         0,
+        "loss_count":        0,
+        "total_pnl":         0.0,
+        "open_position":     None,
+    }
+    save_state(state)
+    if TRADES_CSV.exists():
+        TRADES_CSV.unlink()
+    log(f"State reset. Kalshi balance: ${balance:.2f}")
+    return state
+
+
+# ── Kalshi API ────────────────────────────────────────────────────────────────
+
+def kalshi_post(endpoint: str, body: dict) -> dict:
+    url  = f"{KALSHI_BASE_URL}/{endpoint.lstrip('/')}"
+    path = urlparse(url).path
+    hdrs = _sign("POST", path)
+    hdrs["Content-Type"] = "application/json"
+    resp = requests.post(url, headers=hdrs, json=body, timeout=20)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def kalshi_delete(endpoint: str) -> dict:
+    url  = f"{KALSHI_BASE_URL}/{endpoint.lstrip('/')}"
+    path = urlparse(url).path
+    hdrs = _sign("DELETE", path)
+    resp = requests.delete(url, headers=hdrs, timeout=20)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def fetch_kalshi_balance() -> float:
+    try:
+        data = kalshi_get("/portfolio/balance", auth=True)
+        balance_cents = (
+            data.get("balance")
+            or data.get("available_balance")
+            or data.get("cash", {}).get("available")
+            or 0
+        )
+        return float(balance_cents) / 100.0
+    except Exception as e:
+        log(f"WARNING: Could not fetch Kalshi balance: {e}")
+        return 0.0
+
+
+# ── Order placement ───────────────────────────────────────────────────────────
+
+def place_order(
+    ticker: str,
+    action: str,         # "buy" or "sell"
+    n_contracts: int,
+    price_dollars: float,
+    dry_run: bool = False,
+) -> dict | None:
+    """
+    Place a limit order via Kalshi V2 API.
+    POST /portfolio/events/orders
+
+    BUY YES  → side="bid", price = yes_ask
+    SELL YES → side="ask", price = yes_bid
+
+    V2 confirmed field spec (docs.kalshi.com, verified 2026-09-22):
+        ticker                     : market ticker string
+        client_order_id            : UUID string  (required — idempotency key)
+        side                       : "bid" | "ask"
+        count                      : string integer e.g. "21"
+        price                      : decimal dollar string e.g. "0.4700"
+        time_in_force              : "good_till_canceled"
+        self_trade_prevention_type : "taker_at_cross"
+
+    V2 response is FLAT — no {"order": ...} wrapper.
+    Key response fields: order_id, fill_count, remaining_count, price
+    """
+    side      = "bid" if action == "buy" else "ask"
+    price_str = f"{price_dollars:.4f}"
+
+    body = {
+        "ticker":                         ticker,
+        "client_order_id":                str(uuid.uuid4()),
+        "side":                           side,
+        "count":                          str(n_contracts),
+        "price":                          price_str,
+        "time_in_force":                  "good_till_canceled",
+        "self_trade_prevention_type":     "taker_at_cross",
+    }
+
+    log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
+        f"side={side}  [{ticker}]  dry_run={dry_run}")
+
+    if dry_run:
+        log("  DRY RUN — order not submitted")
+        return {
+            "order_id":        "DRY-RUN",
+            "fill_count":      n_contracts,
+            "remaining_count": 0,
+            "price":           price_str,
+        }
+
+    try:
+        resp = kalshi_post("/portfolio/events/orders", body)
+
+        # V2 response is flat — extract directly
+        order_id   = resp.get("order_id", "unknown")
+        fill_count = int(resp.get("fill_count", 0))
+        remaining  = int(resp.get("remaining_count", n_contracts))
+        fill_price = resp.get("price", price_str)
+
+        log(f"  ORDER PLACED: id={order_id}  "
+            f"filled={fill_count}/{n_contracts}  remaining={remaining}  "
+            f"fill_price={fill_price}")
+
+        if fill_count == 0:
+            # Order resting in book — cancel it immediately
+            log("  WARNING: zero contracts filled — cancelling resting order")
+            try:
+                kalshi_delete(f"/portfolio/events/orders/{order_id}")
+                log(f"  Resting order {order_id} cancelled")
+            except Exception as ce:
+                log(f"  Could not cancel resting order: {ce}")
+            return None
+
+        return resp
+
+    except requests.HTTPError as e:
+        log(f"  ORDER ERROR: {e.response.status_code} {e.response.text}")
+        tg(f"⚠️ <b>Order error</b>\n{e.response.status_code}: {e.response.text[:200]}")
+        return None
+    except Exception as e:
+        log(f"  ORDER ERROR: {type(e).__name__}: {e}")
+        tg(f"⚠️ <b>Order error</b>\n{type(e).__name__}: {e}")
+        return None
+
+
+# ── Settlement ────────────────────────────────────────────────────────────────
+
+def fetch_settlement(ticker: str) -> float | None:
+    try:
+        data   = kalshi_get(f"/markets/{ticker}")
+        market = data.get("market", data)
+        result = market.get("result", "")
+        if result not in ("yes", "no"):
+            return None
+        sv = market.get("settlement_value") or market.get("final_settlement_value")
+        if sv is not None:
+            return float(sv)
+        return -1.0
+    except Exception:
+        return None
+
+
+def settle_position(state: dict, now: datetime) -> dict | None:
+    pos = state.get("open_position")
+    if pos is None:
+        return None
+
+    close_time = datetime.fromisoformat(pos["close_time"])
+    if close_time.tzinfo is None:
+        close_time = close_time.replace(tzinfo=timezone.utc)
+    if now < close_time:
+        return None
+
+    ticker      = pos["ticker"]
+    settlement  = fetch_settlement(ticker)
+    if settlement is None:
+        return None
+
+    direction   = pos["direction"]
+    n_contracts = pos["n_contracts"]
+    trade_price = pos["trade_price"]
+    total_fee   = pos["total_fee"]
+    dollar_in   = pos["dollar_allocation"]
+
+    if settlement == -1.0:
+        try:
+            data    = kalshi_get(f"/markets/{ticker}")
+            market  = data.get("market", data)
+            yes_won = market.get("result", "") == "yes"
+        except Exception:
+            return None
+    else:
+        yes_won = settlement > pos["strike"]
+
+    if direction == "BUY YES":
+        gross_pnl = (n_contracts * (CONTRACT_VALUE - trade_price) if yes_won
+                     else -n_contracts * trade_price)
+    else:
+        gross_pnl = (n_contracts * trade_price if not yes_won
+                     else -n_contracts * (CONTRACT_VALUE - trade_price))
+
+    net_pnl          = gross_pnl - total_fee
+    portfolio_before = state["portfolio_value"]
+
+    # Sync with real Kalshi balance
+    real_balance    = fetch_kalshi_balance()
+    portfolio_after = real_balance if real_balance > 0 else portfolio_before + net_pnl
+
+    state["portfolio_value"]   = portfolio_after
+    state["available_balance"] = portfolio_after
+    state["total_pnl"]        += net_pnl
+    state["trade_count"]      += 1
+    if net_pnl > 0:
+        state["win_count"]  += 1
+    else:
+        state["loss_count"] += 1
+    state["open_position"] = None
+
+    return {
+        "trade_id":          pos["trade_id"],
+        "entered_at":        pos["entered_at"],
+        "settled_at":        now.isoformat(),
+        "ticker":            ticker,
+        "strike":            pos["strike"],
+        "direction":         direction,
+        "n_contracts":       n_contracts,
+        "trade_price":       round(trade_price, 4),
+        "dollar_allocation": round(dollar_in, 2),
+        "total_fee":         round(total_fee, 4),
+        "net_cost":          round(pos["net_cost"], 2),
+        "model_prob":        round(pos["model_prob"], 4),
+        "prob_low":          round(pos.get("prob_low", 0), 4),
+        "prob_high":         round(pos.get("prob_high", 0), 4),
+        "raw_edge":          round(pos["raw_edge"], 4),
+        "net_edge":          round(pos["net_edge"], 4),
+        "origin_price":      round(pos["origin_price"], 2),
+        "settlement_price":  round(settlement, 2) if settlement != -1.0 else "N/A",
+        "settled_yes":       int(yes_won),
+        "pnl":               round(net_pnl, 4),
+        "portfolio_before":  round(portfolio_before, 2),
+        "portfolio_after":   round(portfolio_after, 2),
+        "kalshi_order_id":   pos.get("kalshi_order_id", ""),
+        "fill_price":        pos.get("fill_price", ""),
+        "fill_count":        pos.get("fill_count", ""),
+        "pass_reason":       "",
+    }
+
+
+# ── Scheduling ────────────────────────────────────────────────────────────────
+
+def current_market_window(now: datetime) -> tuple[datetime, datetime]:
+    bucket      = (now.minute // 15) * 15
+    boundary    = now.replace(minute=bucket, second=0, microsecond=0)
+    window_open = boundary + timedelta(seconds=RUN_DELAY_SECONDS)
+    window_close= boundary + timedelta(minutes=14)
+    return window_open, window_close
+
+
+def sleep_until_next_minute() -> None:
+    now        = datetime.now(timezone.utc)
+    next_check = (now + timedelta(minutes=1)).replace(second=2, microsecond=0)
+    secs       = max(1.0, (next_check - datetime.now(timezone.utc)).total_seconds())
+    time.sleep(secs)
+
+
+# ── Main loop ─────────────────────────────────────────────────────────────────
+
+def run(state: dict, dry_run: bool = False) -> None:
+    mode = "DRY RUN" if dry_run else "LIVE"
+    log(f"{'='*65}")
+    log(f"LIVE TRADER STARTED [{mode}]  —  KXBTC15M")
+    log(f"Portfolio : ${state['portfolio_value']:,.2f}")
+    log(f"Results   : {TRADES_CSV}")
+    log(f"{'='*65}")
+
+    tg(
+        f"🚀 <b>Live trader started [{mode}]</b>\n"
+        f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
+        f"Trades so far: {state['trade_count']} "
+        f"(W:{state['win_count']} / L:{state['loss_count']})"
+    )
+
+    ensure_csv()
+    trade_id_counter = state.get("trade_count", 0) + 1
+
+    while True:
+        now = datetime.now(timezone.utc)
+        window_open, window_close = current_market_window(now)
+        in_window = window_open <= now < window_close
+
+        # ── A. Always try to settle open position ─────────────────────────────
+        settled_row = settle_position(state, now)
+        if settled_row:
+            log_row(settled_row)
+            save_state(state)
+            pnl     = settled_row["pnl"]
+            won     = settled_row["settled_yes"]
+            outcome = "✅ WIN" if pnl > 0 else "❌ LOSS"
+            log(f"  ✓ Settled {settled_row['ticker']}  "
+                f"P&L=${pnl:+.2f}  Portfolio=${state['portfolio_value']:,.2f}")
+            tg(
+                f"{outcome} <b>Position settled</b>\n"
+                f"Ticker: {settled_row['ticker']}\n"
+                f"Direction: {settled_row['direction']}\n"
+                f"YES won: {'Yes' if won else 'No'}\n"
+                f"P&L: <b>${pnl:+.2f}</b>\n"
+                f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
+                f"Total P&L: ${state['total_pnl']:+,.2f}  "
+                f"W:{state['win_count']} / L:{state['loss_count']}"
+            )
+
+        # ── B. Outside window — sleep 1 min and retry ─────────────────────────
+        if not in_window:
+            log(f"  Outside window "
+                f"({'opens ' + window_open.strftime('%H:%M UTC') if now < window_open else 'closed'})"
+                f"  | position open: {bool(state['open_position'])}")
+            sleep_until_next_minute()
+            continue
+
+        log(f"\n[{now.strftime('%H:%M:%S UTC')}] "
+            f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}")
+
+        # ── C. Skip signal if already holding ────────────────────────────────
+        if state["open_position"] is not None:
+            pos = state["open_position"]
+            log(f"  Holding: {pos['direction']} {pos['n_contracts']} "
+                f"contracts [{pos['ticker']}] — skipping signal.")
+            sleep_until_next_minute()
+            continue
+
+        # ── D. Get signal ─────────────────────────────────────────────────────
+        try:
+            signal = get_signal(
+                portfolio_value=state["portfolio_value"],
+                available_balance=state["available_balance"],
+            )
+        except Exception as exc:
+            msg = f"Signal error: {type(exc).__name__}: {exc}"
+            log(f"  ERROR {msg}")
+            tg(f"⚠️ <b>Signal error</b>\n{msg}")
+            sleep_until_next_minute()
+            continue
+
+        decision = signal.get("decision", "PASS")
+        log(f"  SIGNAL: {decision}  "
+            f"prob={signal.get('model_prob', 0):.1%}  "
+            f"reason={signal.get('reason', '')[:80]}")
+
+        # ── E. Log PASS ───────────────────────────────────────────────────────
+        if decision == "PASS":
+            log_row({
+                "trade_id":         f"PASS-{now.strftime('%Y%m%d%H%M')}",
+                "entered_at":       now.isoformat(),
+                "direction":        "PASS",
+                "ticker":           signal.get("ticker", ""),
+                "strike":           signal.get("strike", ""),
+                "model_prob":       round(signal["model_prob"], 4) if "model_prob" in signal else "",
+                "prob_low":         round(signal["prob_low"], 4) if "prob_low" in signal else "",
+                "prob_high":        round(signal["prob_high"], 4) if "prob_high" in signal else "",
+                "pass_reason":      signal.get("reason", ""),
+                "portfolio_before": round(state["portfolio_value"], 2),
+                "portfolio_after":  round(state["portfolio_value"], 2),
+            })
+            sleep_until_next_minute()
+            continue
+
+        # ── F. Place real order ───────────────────────────────────────────────
+        direction   = signal["decision"]    # "BUY YES" or "SELL YES"
+        n_contracts = signal["n_contracts"]
+        trade_price = signal["trade_price"] # float in [0, 1]
+        action      = "buy" if direction == "BUY YES" else "sell"
+
+        order_resp = place_order(
+            ticker        = signal["ticker"],
+            action        = action,
+            n_contracts   = n_contracts,
+            price_dollars = trade_price,
+            dry_run       = dry_run,
+        )
+
+        if order_resp is None:
+            log("  Order failed or zero fill — skipping position record.")
+            sleep_until_next_minute()
+            continue
+
+        # V2 response is flat — no {"order": ...} wrapper
+        order_id   = order_resp.get("order_id", "unknown")
+        fill_count = int(order_resp.get("fill_count", n_contracts))
+        fill_price = float(order_resp.get("price", trade_price))
+
+        actual_allocation = fill_count * CONTRACT_VALUE
+        actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
+
+        position = {
+            "trade_id":          f"T{trade_id_counter:04d}",
+            "entered_at":        now.isoformat(),
+            "ticker":            signal["ticker"],
+            "strike":            signal["strike"],
+            "close_time":        signal["close_time"].isoformat(),
+            "direction":         direction,
+            "n_contracts":       fill_count,
+            "trade_price":       fill_price,
+            "dollar_allocation": actual_allocation,
+            "total_fee":         actual_fee,
+            "net_cost":          actual_allocation + actual_fee,
+            "model_prob":        signal["model_prob"],
+            "prob_low":          signal["prob_low"],
+            "prob_high":         signal["prob_high"],
+            "raw_edge":          signal["raw_edge"],
+            "net_edge":          signal["net_edge"],
+            "origin_price":      signal["origin_price"],
+            "kalshi_order_id":   order_id,
+            "fill_price":        fill_price,
+            "fill_count":        fill_count,
+        }
+
+        state["available_balance"] -= position["net_cost"]
+        state["open_position"]      = position
+        save_state(state)
+        trade_id_counter += 1
+
+        log(f"\n  → ORDER PLACED [{mode}]: {direction}  "
+            f"{fill_count} contracts @ {fill_price:.4f}  "
+            f"[{signal['ticker']}]  order_id={order_id}")
+
+        tg(
+            f"📈 <b>Position opened [{mode}]</b>\n"
+            f"Ticker: {signal['ticker']}\n"
+            f"Direction: <b>{direction}</b>\n"
+            f"Strike: ${signal['strike']:,.2f}  |  BTC: ${signal['origin_price']:,.2f}\n"
+            f"Model P(YES): {signal['model_prob']:.1%}  "
+            f"[{signal['prob_low']:.1%}, {signal['prob_high']:.1%}]\n"
+            f"Fill: {fill_count} contracts @ {fill_price:.4f}\n"
+            f"Net edge: {signal['net_edge']:+.1%}\n"
+            f"Order ID: {order_id}\n"
+            f"Closes: {signal['close_time'].strftime('%H:%M UTC')}"
+        )
+
+        sleep_until_next_minute()
+
+
+# ── Entry point ───────────────────────────────────────────────────────────────
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="KXBTC15M live trader")
+    parser.add_argument("--reset",   action="store_true",
+                        help="Wipe state and re-sync balance from Kalshi.")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="Generate signals but do not place real orders.")
+    args = parser.parse_args()
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    if args.reset:
+        state = reset_state()
+    else:
+        state = load_state()
+        log(f"Resuming. Portfolio: ${state['portfolio_value']:,.2f}  "
+            f"Trades: {state['trade_count']}")
+
+    run(state, dry_run=args.dry_run)
+
+
+if __name__ == "__main__":
+    main()
