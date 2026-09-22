@@ -15,7 +15,6 @@ models
 kalshi_private.key
 cal-monitor
 tight_scholes_paper_test/v2_results/paper_trades.csv
-.gitignore
 loose_scholes_paper_test/v2_results/state.json
 
 tight_scholes_paper_test/v1_results/paper_trades.csv
@@ -24,3 +23,18 @@ tight_scholes_paper_test/v2_results/state.json
 altered_tight_scholes_paper_test/v1_results/paper_trades.csv
 loose_scholes_paper_test/v2_results/paper_trades.csv
 altered_tight_scholes_paper_test/v1_results/state.json
+buckets_scholes_paper_test/__pycache__/paper_test_edge.cpython-314.pyc
+buckets_scholes_paper_test/v1_results/paper_trades.csv
+buckets_scholes_paper_test/v1_results/state.json
+un_bucket_scholes/__pycache__/paper_test_edge.cpython-314.pyc
+.gitignore
+un_bucket_scholes/v1_results/paper_trades.csv
+.gitignore
+un_bucket_scholes/v1_results/state.json
+unsuccessful/loose_scholes_paper_test/v2_results/paper_trades.csv
+.gitignore
+unsuccessful/loose_scholes_paper_test/v2_results/state.json
+unsuccessful/tight_scholes_paper_test/v1_results/paper_trades.csv
+unsuccessful/tight_scholes_paper_test/v1_results/state.json
+unsuccessful/tight_scholes_paper_test/v2_results/paper_trades.csv
+unsuccessful/tight_scholes_paper_test/v2_results/state.json
