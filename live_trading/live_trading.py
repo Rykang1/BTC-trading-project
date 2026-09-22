@@ -249,7 +249,7 @@ def place_order(
         "yes_price":                     yes_price_cents,
         "time_in_force":                 "ioc",
         "client_order_id":               str(uuid.uuid4()),
-        "self_trade_prevention_type":    "cancels_taker",
+        "self_trade_prevention_type":    "cancel_taker",
     }   
     log(f"  ORDER: {action.upper()} {n_contracts} YES @ {yes_price_cents}¢  "
         f"[{ticker}]  dry_run={dry_run}")
