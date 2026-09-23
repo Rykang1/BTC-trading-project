@@ -23,6 +23,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+import threading
+
 
 import requests
 from dotenv import load_dotenv
@@ -65,6 +67,40 @@ def tg(message: str) -> None:
     except Exception:
         pass
 
+
+
+# ── Bot control ───────────────────────────────────────────────────────────────
+
+_trading_active = threading.Event()
+_trading_active.set()  # Start in "active" state
+_last_update_id = 0
+
+
+def poll_telegram_commands() -> None:
+    """Background thread: poll Telegram for /stop and /resume commands."""
+    global _last_update_id
+    while True:
+        try:
+            resp = requests.get(
+                f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/getUpdates",
+                params={"offset": _last_update_id + 1, "timeout": 30},
+                timeout=40,
+            )
+            updates = resp.json().get("result", [])
+            for update in updates:
+                _last_update_id = update["update_id"]
+                text = (update.get("message") or {}).get("text", "").strip().lower()
+                if text in ("/stop", "stop"):
+                    _trading_active.clear()
+                    log("🛑 Trading PAUSED via Telegram command.")
+                    tg("🛑 <b>Trading paused.</b> Send /resume to restart.")
+                elif text in ("/resume", "resume"):
+                    _trading_active.set()
+                    log("▶️ Trading RESUMED via Telegram command.")
+                    tg("▶️ <b>Trading resumed.</b>")
+        except Exception as e:
+            log(f"Telegram poll error: {e}")
+        time.sleep(2)
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 
@@ -410,10 +446,21 @@ def run(state: dict, dry_run: bool = False) -> None:
         f"(W:{state['win_count']} / L:{state['loss_count']})"
     )
 
+    if TELEGRAM_TOKEN and TELEGRAM_CHAT_ID:
+        t = threading.Thread(target=poll_telegram_commands, daemon=True)
+        t.start()
+        log("Telegram command polling active (/stop, /resume)")
+
     ensure_csv()
     trade_id_counter = state.get("trade_count", 0) + 1
 
     while True:
+        if not _trading_active.is_set():
+            log("  ⏸ Trading paused — waiting for /resume ...")
+            _trading_active.wait(timeout=60)  # re-checks every 60s
+            continue
+
+        now = datetime.now(timezone.utc)
         now = datetime.now(timezone.utc)
         window_open, window_close = current_market_window(now)
         in_window = window_open <= now < window_close
