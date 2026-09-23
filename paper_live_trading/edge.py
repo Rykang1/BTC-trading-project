@@ -580,6 +580,15 @@ def get_signal(
         return {"decision": "PASS",
                 "reason": f"Crossed market: bid={yes_bid:.4f} >= ask={yes_ask:.4f}.",
                 "now": now}
+    if yes_bid < 0.05 or yes_ask > 0.95:
+        return {"decision": "PASS",
+                "reason": f"Extreme bid/ask: bid={yes_bid:.4f} ask={yes_ask:.4f} — likely stale or illiquid.",
+                "now": now,
+                "ticker": ticker,
+                "strike": strike,
+                "model_prob": 0,
+                "prob_low": 0,
+                "prob_high": 0}
 
     # 5. Price data
     df           = get_price_data()

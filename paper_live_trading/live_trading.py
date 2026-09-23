@@ -318,6 +318,7 @@ def place_order(
         "price":                          price_str,
         "time_in_force":                  "good_till_canceled",
         "self_trade_prevention_type":     "taker_at_cross",
+        "subaccount_number":              0,
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
@@ -337,8 +338,8 @@ def place_order(
 
         # V2 response is flat — extract directly
         order_id   = resp.get("order_id", "unknown")
-        fill_count = int(resp.get("fill_count", 0))
-        remaining  = int(resp.get("remaining_count", n_contracts))
+        fill_count = int(float(resp.get("fill_count", 0)))
+        remaining  = int(float(resp.get("remaining_count", n_contracts)))
         fill_price = resp.get("price", price_str)
 
         log(f"  ORDER PLACED: id={order_id}  "
@@ -623,6 +624,12 @@ def run(state: dict, dry_run: bool = False) -> None:
         trade_price = signal["trade_price"] # float in [0, 1]
         action      = "buy" if direction == "BUY YES" else "sell"
 
+        real_balance = fetch_kalshi_balance()
+        if real_balance < signal["net_cost"]:
+            log(f"  Skipping — real balance ${real_balance:.2f} < net cost ${signal['net_cost']:.2f}")
+            sleep_until_next_minute()
+            continue
+
         order_resp = place_order(
             ticker        = signal["ticker"],
             action        = action,
@@ -638,8 +645,8 @@ def run(state: dict, dry_run: bool = False) -> None:
 
         # V2 response is flat — no {"order": ...} wrapper
         order_id   = order_resp.get("order_id", "unknown")
-        fill_count = int(order_resp.get("fill_count", n_contracts))
-        fill_price = float(order_resp.get("price", trade_price))
+        fill_count = int(float(order_resp.get("fill_count", n_contracts)))
+        fill_price = float(resp.get("average_fill_price") or resp.get("price") or price_dollars)
 
         actual_allocation = fill_count * CONTRACT_VALUE
         actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
