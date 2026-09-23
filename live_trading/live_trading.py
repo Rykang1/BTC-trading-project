@@ -316,7 +316,8 @@ def place_order(
         "side":                           side,
         "count":                          str(n_contracts),
         "price":                          price_str,
-        "time_in_force": "fill_or_kill",        "self_trade_prevention_type":     "taker_at_cross",
+        "time_in_force": "good_till_canceled",        
+        "self_trade_prevention_type":     "taker_at_cross",
         "subaccount_number":              0,
     }
 
@@ -349,7 +350,7 @@ def place_order(
             # Order resting in book — cancel it immediately
             log("  WARNING: zero contracts filled — cancelling resting order")
             try:
-                kalshi_delete(f"/portfolio/events/orders/{order_id}")
+                kalshi_delete(f"/portfolio/orders/{order_id}")
                 log(f"  Resting order {order_id} cancelled")
             except Exception as ce:
                 log(f"  Could not cancel resting order: {ce}")
