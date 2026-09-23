@@ -51,7 +51,7 @@ RUN_DELAY_SECONDS = 75
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 
@@ -316,8 +316,7 @@ def place_order(
         "side":                           side,
         "count":                          str(n_contracts),
         "price":                          price_str,
-        "time_in_force":                  "good_till_canceled",
-        "self_trade_prevention_type":     "taker_at_cross",
+        "time_in_force": "fill_or_kill",        "self_trade_prevention_type":     "taker_at_cross",
         "subaccount_number":              0,
     }
 
@@ -625,6 +624,9 @@ def run(state: dict, dry_run: bool = False) -> None:
         action      = "buy" if direction == "BUY YES" else "sell"
 
         real_balance = fetch_kalshi_balance()
+        log(f"  BALANCE CHECK: real=${real_balance:.2f}  net_cost=${signal['net_cost']:.2f}  "
+            f"n_contracts={signal['n_contracts']}  trade_price={signal['trade_price']:.4f}  "
+            f"direction={signal['decision']}")
         if real_balance < signal["net_cost"]:
             log(f"  Skipping — real balance ${real_balance:.2f} < net cost ${signal['net_cost']:.2f}")
             sleep_until_next_minute()

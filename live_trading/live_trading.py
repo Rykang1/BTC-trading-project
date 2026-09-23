@@ -316,8 +316,7 @@ def place_order(
         "side":                           side,
         "count":                          str(n_contracts),
         "price":                          price_str,
-        "time_in_force":                  "good_till_canceled",
-        "self_trade_prevention_type":     "taker_at_cross",
+        "time_in_force": "fill_or_kill",        "self_trade_prevention_type":     "taker_at_cross",
         "subaccount_number":              0,
     }
 
