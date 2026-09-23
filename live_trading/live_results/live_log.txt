@@ -6047,3 +6047,7 @@
 [2026-09-23 14:54:02 UTC] 
 [14:54:02 UTC] Window 14:46–14:59 UTC
 [2026-09-23 14:54:02 UTC]   SIGNAL: PASS  prob=74.1%  reason=No edge: buy -6.43% (need 6%), sell -9.95% (need 8%).
+[2026-09-23 14:55:02 UTC] 
+[14:55:02 UTC] Window 14:46–14:59 UTC
+[2026-09-23 14:55:02 UTC]   SIGNAL: PASS  prob=89.1%  reason=No edge: buy -7.96% (need 6%), sell -3.98% (need 8%).
+[2026-09-23 14:55:08 UTC] 🛑 Trading PAUSED via Telegram command.
