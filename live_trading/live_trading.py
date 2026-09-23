@@ -318,6 +318,7 @@ def place_order(
         "price":                          price_str,
         "time_in_force":                  "good_till_canceled",
         "self_trade_prevention_type":     "taker_at_cross",
+        "subaccount_number":              0,
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
