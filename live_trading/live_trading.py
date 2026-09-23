@@ -623,6 +623,12 @@ def run(state: dict, dry_run: bool = False) -> None:
         trade_price = signal["trade_price"] # float in [0, 1]
         action      = "buy" if direction == "BUY YES" else "sell"
 
+        real_balance = fetch_kalshi_balance()
+        if real_balance < signal["net_cost"]:
+            log(f"  Skipping — real balance ${real_balance:.2f} < net cost ${signal['net_cost']:.2f}")
+            sleep_until_next_minute()
+            continue
+
         order_resp = place_order(
             ticker        = signal["ticker"],
             action        = action,
