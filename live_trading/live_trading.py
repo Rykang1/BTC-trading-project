@@ -337,8 +337,8 @@ def place_order(
 
         # V2 response is flat — extract directly
         order_id   = resp.get("order_id", "unknown")
-        fill_count = int(resp.get("fill_count", 0))
-        remaining  = int(resp.get("remaining_count", n_contracts))
+        fill_count = int(float(resp.get("fill_count", 0)))
+        remaining  = int(float(resp.get("remaining_count", n_contracts)))
         fill_price = resp.get("price", price_str)
 
         log(f"  ORDER PLACED: id={order_id}  "
@@ -638,7 +638,7 @@ def run(state: dict, dry_run: bool = False) -> None:
 
         # V2 response is flat — no {"order": ...} wrapper
         order_id   = order_resp.get("order_id", "unknown")
-        fill_count = int(order_resp.get("fill_count", n_contracts))
+        fill_count = int(float(order_resp.get("fill_count", n_contracts)))
         fill_price = float(order_resp.get("price", trade_price))
 
         actual_allocation = fill_count * CONTRACT_VALUE
