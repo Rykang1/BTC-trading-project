@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 load_dotenv(ROOT / ".env")
 
-from edge import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
+from edge_v2 import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
@@ -106,6 +106,12 @@ def poll_telegram_commands() -> None:
                         f"[{pos['ticker']}] @ {pos['trade_price']:.4f}"
                         if pos else "No open position"
                     )
+                    metrics = compute_metrics()
+                    metrics_line = (
+                        f"\n📊 Sharpe: {metrics['sharpe']:+.3f}  Brier: {metrics['brier']:.4f}"
+                        f"  (n={metrics['n']})"
+                        if metrics.get("n", 0) >= 2 else "\n📊 Metrics: not enough trades yet"
+                    )
                     tg(
                         f"📊 <b>Status</b>\n"
                         f"Trading: {'▶️ Active' if _trading_active.is_set() else '🛑 Paused'}\n"
@@ -114,6 +120,7 @@ def poll_telegram_commands() -> None:
                         f"Trades: {s.get('trade_count', 0)} "
                         f"(W:{s.get('win_count', 0)} / L:{s.get('loss_count', 0)})\n"
                         f"{pos_line}"
+                        f"{metrics_line}"
                     )
         except Exception as e:
             log(f"Telegram poll error: {e}")
