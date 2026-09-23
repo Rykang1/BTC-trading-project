@@ -1,0 +1,551 @@
+[2026-09-22 14:11:15 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:11:15 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:11:15 UTC] =================================================================
+[2026-09-22 14:11:15 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:11:15 UTC] Portfolio : $50.65
+[2026-09-22 14:11:15 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:11:15 UTC] =================================================================
+[2026-09-22 14:11:15 UTC] 
+[14:11:15 UTC] Window 14:01–14:14 UTC
+[2026-09-22 14:11:15 UTC]   SIGNAL: PASS  prob=10.0%  reason=No edge: buy -5.07% (need 5%), sell -3.99% (need 13%).
+[2026-09-22 14:11:31 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:11:31 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:11:31 UTC] =================================================================
+[2026-09-22 14:11:31 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:11:31 UTC] Portfolio : $50.65
+[2026-09-22 14:11:31 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:11:31 UTC] =================================================================
+[2026-09-22 14:11:31 UTC] 
+[14:11:31 UTC] Window 14:01–14:14 UTC
+[2026-09-22 14:11:31 UTC]   SIGNAL: PASS  prob=9.4%  reason=No edge: buy -23.43% (need 5%), sell +12.73% (need 13%).
+[2026-09-22 14:12:02 UTC] 
+[14:12:02 UTC] Window 14:01–14:14 UTC
+[2026-09-22 14:12:02 UTC]   SIGNAL: PASS  prob=23.7%  reason=No edge: buy -20.44% (need 5%), sell +9.61% (need 13%).
+[2026-09-22 14:13:02 UTC] 
+[14:13:02 UTC] Window 14:01–14:14 UTC
+[2026-09-22 14:13:02 UTC]   SIGNAL: PASS  prob=44.7%  reason=No edge: buy -6.77% (need 5%), sell -3.23% (need 13%).
+[2026-09-22 14:14:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-22 14:15:02 UTC]   Outside window (opens 14:16 UTC)  | position open: False
+[2026-09-22 14:16:02 UTC]   Outside window (opens 14:16 UTC)  | position open: False
+[2026-09-22 14:17:02 UTC] 
+[14:17:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:17:02 UTC]   SIGNAL: PASS  prob=19.4%  reason=No edge: buy -24.48% (need 5%), sell +10.64% (need 13%).
+[2026-09-22 14:18:02 UTC] 
+[14:18:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:18:02 UTC]   SIGNAL: PASS  prob=12.0%  reason=No edge: buy -23.38% (need 5%), sell +9.90% (need 13%).
+[2026-09-22 14:19:02 UTC] 
+[14:19:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:19:02 UTC]   SIGNAL: PASS  prob=5.0%  reason=No edge: buy -18.72% (need 5%), sell +7.81% (need 13%).
+[2026-09-22 14:20:02 UTC] 
+[14:20:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:20:02 UTC]   SIGNAL: PASS  prob=3.6%  reason=No edge: buy -15.87% (need 5%), sell +7.77% (need 13%).
+[2026-09-22 14:20:37 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:20:37 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:20:37 UTC] =================================================================
+[2026-09-22 14:20:37 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:20:37 UTC] Portfolio : $50.65
+[2026-09-22 14:20:37 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:20:37 UTC] =================================================================
+[2026-09-22 14:20:38 UTC] 
+[14:20:38 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:20:38 UTC]   SIGNAL: PASS  prob=3.3%  reason=No edge: buy -12.17% (need 5%), sell +4.17% (need 13%).
+[2026-09-22 14:21:02 UTC] 
+[14:21:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:21:02 UTC]   SIGNAL: PASS  prob=3.8%  reason=No edge: buy -11.71% (need 5%), sell +3.71% (need 13%).
+[2026-09-22 14:21:43 UTC] First run — fetched Kalshi balance: $50.65
+[2026-09-22 14:21:43 UTC] Resuming. Portfolio: $50.65  Trades: 0
+[2026-09-22 14:21:43 UTC] =================================================================
+[2026-09-22 14:21:43 UTC] LIVE TRADER STARTED [DRY RUN]  —  KXBTC15M
+[2026-09-22 14:21:43 UTC] Portfolio : $50.65
+[2026-09-22 14:21:43 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading_v2/live_results/live_trades.csv
+[2026-09-22 14:21:43 UTC] =================================================================
+[2026-09-22 14:21:43 UTC] 
+[14:21:43 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:21:43 UTC]   SIGNAL: PASS  prob=3.5%  reason=No edge: buy -9.22% (need 5%), sell +2.12% (need 13%).
+[2026-09-22 14:22:02 UTC] 
+[14:22:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:22:02 UTC]   SIGNAL: PASS  prob=5.8%  reason=No edge: buy -6.86% (need 5%), sell -0.27% (need 13%).
+[2026-09-22 14:23:02 UTC] 
+[14:23:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:23:02 UTC]   SIGNAL: PASS  prob=2.5%  reason=No edge: buy -10.75% (need 5%), sell +3.65% (need 13%).
+[2026-09-22 14:24:02 UTC] 
+[14:24:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:24:02 UTC]   SIGNAL: PASS  prob=3.4%  reason=No edge: buy -6.81% (need 5%), sell -0.29% (need 13%).
+[2026-09-22 14:25:02 UTC] 
+[14:25:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:25:02 UTC]   SIGNAL: PASS  prob=1.8%  reason=No edge: buy -6.10% (need 5%), sell -0.29% (need 13%).
+[2026-09-22 14:26:02 UTC] 
+[14:26:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:26:02 UTC]   SIGNAL: PASS  prob=0.9%  reason=No edge: buy -3.70% (need 5%), sell -1.76% (need 13%).
+[2026-09-22 14:27:02 UTC] 
+[14:27:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:27:02 UTC]   SIGNAL: PASS  prob=0.2%  reason=No edge: buy -2.20% (need 5%), sell -2.56% (need 13%).
+[2026-09-22 14:28:02 UTC] 
+[14:28:02 UTC] Window 14:16–14:29 UTC
+[2026-09-22 14:28:02 UTC]   SIGNAL: PASS  prob=0.1%  reason=No edge: buy -1.40% (need 5%), sell -3.27% (need 13%).
+[2026-09-22 14:29:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-22 14:30:02 UTC]   Outside window (opens 14:31 UTC)  | position open: False
+[2026-09-22 14:31:02 UTC]   Outside window (opens 14:31 UTC)  | position open: False
+[2026-09-22 14:32:02 UTC] 
+[14:32:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:32:02 UTC]   SIGNAL: PASS  prob=15.6%  reason=No edge: buy -27.80% (need 5%), sell +4.62% (need 13%).
+[2026-09-22 14:33:02 UTC] 
+[14:33:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:33:02 UTC]   SIGNAL: PASS  prob=3.6%  reason=No edge: buy -19.50% (need 5%), sell +7.42% (need 13%).
+[2026-09-22 14:34:02 UTC] 
+[14:34:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:34:02 UTC]   SIGNAL: PASS  prob=4.7%  reason=No edge: buy -21.94% (need 5%), sell +8.34% (need 13%).
+[2026-09-22 14:35:02 UTC] 
+[14:35:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:35:02 UTC]   SIGNAL: PASS  prob=3.4%  reason=No edge: buy -20.23% (need 5%), sell +8.67% (need 13%).
+[2026-09-22 14:36:02 UTC] 
+[14:36:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:36:02 UTC]   SIGNAL: PASS  prob=0.1%  reason=No edge: buy -6.50% (need 5%), sell +1.77% (need 13%).
+[2026-09-22 14:37:02 UTC] 
+[14:37:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:37:02 UTC]   SIGNAL: PASS  prob=0.5%  reason=No edge: buy -6.50% (need 5%), sell +1.30% (need 13%).
+[2026-09-22 14:38:02 UTC] 
+[14:38:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:38:02 UTC]   SIGNAL: PASS  prob=0.9%  reason=No edge: buy -9.10% (need 5%), sell +3.56% (need 13%).
+[2026-09-22 14:39:02 UTC] 
+[14:39:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:39:02 UTC]   SIGNAL: PASS  prob=2.6%  reason=No edge: buy -9.03% (need 5%), sell +1.93% (need 13%).
+[2026-09-22 14:40:02 UTC] 
+[14:40:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:40:02 UTC]   SIGNAL: PASS  prob=11.2%  reason=No edge: buy -15.61% (need 5%), sell +3.21% (need 13%).
+[2026-09-22 14:41:02 UTC] 
+[14:41:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:41:02 UTC]   SIGNAL: PASS  prob=21.1%  reason=No edge: buy -16.78% (need 5%), sell +4.72% (need 13%).
+[2026-09-22 14:42:02 UTC] 
+[14:42:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:42:02 UTC]   SIGNAL: PASS  prob=11.4%  reason=No edge: buy -13.48% (need 5%), sell +2.92% (need 13%).
+[2026-09-22 14:43:02 UTC] 
+[14:43:02 UTC] Window 14:31–14:44 UTC
+[2026-09-22 14:43:02 UTC]   SIGNAL: PASS  prob=1.1%  reason=No edge: buy -10.40% (need 5%), sell +4.67% (need 13%).
+[2026-09-22 14:44:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-22 14:45:02 UTC]   Outside window (opens 14:46 UTC)  | position open: False
+[2026-09-22 14:46:02 UTC]   Outside window (opens 14:46 UTC)  | position open: False
+[2026-09-22 14:47:02 UTC] 
+[14:47:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:47:02 UTC]   SIGNAL: BUY YES  prob=82.4%  reason=Signal qualifies.
+[2026-09-22 14:47:02 UTC]   ORDER: BUY 5 @ 0.6200  side=bid  [KXBTC15M-26SEP221100-00]  dry_run=True
+[2026-09-22 14:47:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 14:47:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  5 contracts @ 0.6200  [KXBTC15M-26SEP221100-00]  order_id=DRY-RUN
+[2026-09-22 14:48:02 UTC] 
+[14:48:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:48:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:49:02 UTC] 
+[14:49:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:49:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:50:02 UTC] 
+[14:50:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:50:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:51:02 UTC] 
+[14:51:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:51:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:52:02 UTC] 
+[14:52:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:52:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:53:02 UTC] 
+[14:53:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:53:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:54:02 UTC] 
+[14:54:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:54:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:55:02 UTC] 
+[14:55:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:55:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:56:02 UTC] 
+[14:56:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:56:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:57:02 UTC] 
+[14:57:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:57:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:58:02 UTC] 
+[14:58:02 UTC] Window 14:46–14:59 UTC
+[2026-09-22 14:58:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221100-00] — skipping signal.
+[2026-09-22 14:59:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:00:02 UTC]   Outside window (opens 15:01 UTC)  | position open: True
+[2026-09-22 15:01:02 UTC]   ✓ Settled KXBTC15M-26SEP221100-00  P&L=$+1.81  Portfolio=$50.65
+[2026-09-22 15:01:03 UTC]   Outside window (opens 15:01 UTC)  | position open: False
+[2026-09-22 15:02:02 UTC] 
+[15:02:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:02:02 UTC]   SIGNAL: PASS  prob=58.1%  reason=No edge: buy -0.36% (need 5%), sell -10.94% (need 13%).
+[2026-09-22 15:03:02 UTC] 
+[15:03:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:03:02 UTC]   SIGNAL: PASS  prob=64.4%  reason=No edge: buy +3.27% (need 5%), sell -17.05% (need 13%).
+[2026-09-22 15:04:02 UTC] 
+[15:04:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:04:02 UTC]   SIGNAL: PASS  prob=39.0%  reason=No edge: buy -14.48% (need 5%), sell +2.44% (need 13%).
+[2026-09-22 15:05:02 UTC] 
+[15:05:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:05:02 UTC]   SIGNAL: BUY YES  prob=58.2%  reason=Signal qualifies.
+[2026-09-22 15:05:02 UTC]   ORDER: BUY 1 @ 0.4600  side=bid  [KXBTC15M-26SEP221115-15]  dry_run=True
+[2026-09-22 15:05:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:05:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  1 contracts @ 0.4600  [KXBTC15M-26SEP221115-15]  order_id=DRY-RUN
+[2026-09-22 15:06:02 UTC] 
+[15:06:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:06:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:07:02 UTC] 
+[15:07:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:07:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:08:02 UTC] 
+[15:08:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:08:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:09:02 UTC] 
+[15:09:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:09:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:10:02 UTC] 
+[15:10:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:10:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:11:02 UTC] 
+[15:11:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:11:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:12:02 UTC] 
+[15:12:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:12:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:13:02 UTC] 
+[15:13:02 UTC] Window 15:01–15:14 UTC
+[2026-09-22 15:13:02 UTC]   Holding: BUY YES 1 contracts [KXBTC15M-26SEP221115-15] — skipping signal.
+[2026-09-22 15:14:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:15:02 UTC]   Outside window (opens 15:16 UTC)  | position open: True
+[2026-09-22 15:16:02 UTC]   ✓ Settled KXBTC15M-26SEP221115-15  P&L=$+0.52  Portfolio=$50.65
+[2026-09-22 15:16:03 UTC]   Outside window (opens 15:16 UTC)  | position open: False
+[2026-09-22 15:17:02 UTC] 
+[15:17:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:17:02 UTC]   SIGNAL: PASS  prob=21.5%  reason=No edge: buy -21.49% (need 5%), sell +11.00% (need 13%).
+[2026-09-22 15:18:02 UTC] 
+[15:18:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:18:02 UTC]   SIGNAL: PASS  prob=15.7%  reason=No edge: buy -17.04% (need 5%), sell +6.81% (need 13%).
+[2026-09-22 15:19:02 UTC] 
+[15:19:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:19:02 UTC]   SIGNAL: PASS  prob=14.8%  reason=No edge: buy -12.77% (need 5%), sell +2.70% (need 13%).
+[2026-09-22 15:20:02 UTC] 
+[15:20:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:20:02 UTC]   SIGNAL: PASS  prob=18.5%  reason=No edge: buy -18.98% (need 5%), sell +8.98% (need 13%).
+[2026-09-22 15:21:02 UTC] 
+[15:21:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:21:02 UTC]   SIGNAL: PASS  prob=6.5%  reason=No edge: buy -18.95% (need 5%), sell +8.95% (need 13%).
+[2026-09-22 15:22:02 UTC] 
+[15:22:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:22:02 UTC]   SIGNAL: PASS  prob=23.9%  reason=No edge: buy -6.55% (need 5%), sell -3.45% (need 13%).
+[2026-09-22 15:23:02 UTC] 
+[15:23:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:23:02 UTC]   SIGNAL: PASS  prob=44.5%  reason=No edge: buy -7.04% (need 5%), sell -2.96% (need 13%).
+[2026-09-22 15:24:02 UTC] 
+[15:24:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:24:02 UTC]   SIGNAL: PASS  prob=55.2%  reason=No edge: buy -1.30% (need 5%), sell -8.70% (need 13%).
+[2026-09-22 15:25:02 UTC] 
+[15:25:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:25:02 UTC]   SIGNAL: SELL YES  prob=28.7%  reason=Signal qualifies.
+[2026-09-22 15:25:02 UTC]   ORDER: SELL 4 @ 0.5500  side=ask  [KXBTC15M-26SEP221130-30]  dry_run=True
+[2026-09-22 15:25:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:25:02 UTC] 
+  → ORDER PLACED [DRY RUN]: SELL YES  4 contracts @ 0.5500  [KXBTC15M-26SEP221130-30]  order_id=DRY-RUN
+[2026-09-22 15:26:02 UTC] 
+[15:26:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:26:02 UTC]   Holding: SELL YES 4 contracts [KXBTC15M-26SEP221130-30] — skipping signal.
+[2026-09-22 15:27:02 UTC] 
+[15:27:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:27:02 UTC]   Holding: SELL YES 4 contracts [KXBTC15M-26SEP221130-30] — skipping signal.
+[2026-09-22 15:28:02 UTC] 
+[15:28:02 UTC] Window 15:16–15:29 UTC
+[2026-09-22 15:28:02 UTC]   Holding: SELL YES 4 contracts [KXBTC15M-26SEP221130-30] — skipping signal.
+[2026-09-22 15:29:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:30:02 UTC]   Outside window (opens 15:31 UTC)  | position open: True
+[2026-09-22 15:31:02 UTC]   ✓ Settled KXBTC15M-26SEP221130-30  P&L=$-1.87  Portfolio=$50.65
+[2026-09-22 15:31:02 UTC]   Outside window (opens 15:31 UTC)  | position open: False
+[2026-09-22 15:32:02 UTC] 
+[15:32:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:32:02 UTC]   SIGNAL: PASS  prob=49.7%  reason=No edge: buy -4.80% (need 5%), sell -5.20% (need 13%).
+[2026-09-22 15:33:02 UTC] 
+[15:33:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:33:02 UTC]   SIGNAL: PASS  prob=60.0%  reason=No edge: buy -5.52% (need 5%), sell -5.90% (need 13%).
+[2026-09-22 15:34:02 UTC] 
+[15:34:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:34:02 UTC]   SIGNAL: PASS  prob=70.3%  reason=No edge: buy +4.45% (need 5%), sell -19.22% (need 13%).
+[2026-09-22 15:35:02 UTC] 
+[15:35:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:35:02 UTC]   SIGNAL: PASS  prob=40.4%  reason=No edge: buy -10.49% (need 5%), sell +0.14% (need 13%).
+[2026-09-22 15:36:02 UTC] 
+[15:36:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:36:02 UTC]   SIGNAL: PASS  prob=48.3%  reason=No edge: buy -3.24% (need 5%), sell -6.76% (need 13%).
+[2026-09-22 15:37:02 UTC] 
+[15:37:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:37:02 UTC]   SIGNAL: BUY YES  prob=85.1%  reason=Signal qualifies.
+[2026-09-22 15:37:02 UTC]   ORDER: BUY 5 @ 0.6300  side=bid  [KXBTC15M-26SEP221145-45]  dry_run=True
+[2026-09-22 15:37:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:37:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  5 contracts @ 0.6300  [KXBTC15M-26SEP221145-45]  order_id=DRY-RUN
+[2026-09-22 15:38:02 UTC] 
+[15:38:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:38:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:39:02 UTC] 
+[15:39:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:39:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:40:02 UTC] 
+[15:40:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:40:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:41:02 UTC] 
+[15:41:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:41:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:42:02 UTC] 
+[15:42:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:42:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:43:02 UTC] 
+[15:43:02 UTC] Window 15:31–15:44 UTC
+[2026-09-22 15:43:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221145-45] — skipping signal.
+[2026-09-22 15:44:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 15:45:02 UTC]   Outside window (opens 15:46 UTC)  | position open: True
+[2026-09-22 15:46:02 UTC]   ✓ Settled KXBTC15M-26SEP221145-45  P&L=$+1.76  Portfolio=$50.65
+[2026-09-22 15:46:02 UTC]   Outside window (opens 15:46 UTC)  | position open: False
+[2026-09-22 15:47:02 UTC] 
+[15:47:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:47:02 UTC]   SIGNAL: PASS  prob=56.5%  reason=No edge: buy -4.96% (need 5%), sell -5.71% (need 13%).
+[2026-09-22 15:48:02 UTC] 
+[15:48:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:48:02 UTC]   SIGNAL: PASS  prob=47.0%  reason=No edge: buy -7.48% (need 5%), sell -2.52% (need 13%).
+[2026-09-22 15:49:02 UTC] 
+[15:49:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:49:02 UTC]   SIGNAL: BUY YES  prob=69.5%  reason=Signal qualifies.
+[2026-09-22 15:49:02 UTC]   ORDER: BUY 2 @ 0.5500  side=bid  [KXBTC15M-26SEP221200-00]  dry_run=True
+[2026-09-22 15:49:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 15:49:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  2 contracts @ 0.5500  [KXBTC15M-26SEP221200-00]  order_id=DRY-RUN
+[2026-09-22 15:50:02 UTC] 
+[15:50:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:50:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:51:02 UTC] 
+[15:51:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:51:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:52:02 UTC] 
+[15:52:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:52:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:53:02 UTC] 
+[15:53:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:53:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:54:02 UTC] 
+[15:54:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:54:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:55:02 UTC] 
+[15:55:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:55:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:56:02 UTC] 
+[15:56:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:56:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:57:02 UTC] 
+[15:57:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:57:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:58:02 UTC] 
+[15:58:02 UTC] Window 15:46–15:59 UTC
+[2026-09-22 15:58:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221200-00] — skipping signal.
+[2026-09-22 15:59:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:00:02 UTC]   Outside window (opens 16:01 UTC)  | position open: True
+[2026-09-22 16:01:02 UTC]   ✓ Settled KXBTC15M-26SEP221200-00  P&L=$-1.14  Portfolio=$50.65
+[2026-09-22 16:01:02 UTC]   Outside window (opens 16:01 UTC)  | position open: False
+[2026-09-22 16:02:02 UTC] 
+[16:02:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:02:02 UTC]   SIGNAL: PASS  prob=52.7%  reason=No edge: buy -4.84% (need 5%), sell -5.16% (need 13%).
+[2026-09-22 16:03:02 UTC] 
+[16:03:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:03:02 UTC]   SIGNAL: PASS  prob=78.1%  reason=No edge: buy +0.67% (need 5%), sell -16.05% (need 13%).
+[2026-09-22 16:04:02 UTC] 
+[16:04:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:04:02 UTC]   SIGNAL: BUY YES  prob=83.8%  reason=Signal qualifies.
+[2026-09-22 16:04:02 UTC]   ORDER: BUY 4 @ 0.7000  side=bid  [KXBTC15M-26SEP221215-15]  dry_run=True
+[2026-09-22 16:04:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:04:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  4 contracts @ 0.7000  [KXBTC15M-26SEP221215-15]  order_id=DRY-RUN
+[2026-09-22 16:05:02 UTC] 
+[16:05:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:05:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:06:02 UTC] 
+[16:06:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:06:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:07:02 UTC] 
+[16:07:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:07:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:08:02 UTC] 
+[16:08:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:08:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:09:02 UTC] 
+[16:09:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:09:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:10:02 UTC] 
+[16:10:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:10:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:11:02 UTC] 
+[16:11:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:11:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:12:02 UTC] 
+[16:12:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:12:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:13:02 UTC] 
+[16:13:02 UTC] Window 16:01–16:14 UTC
+[2026-09-22 16:13:02 UTC]   Holding: BUY YES 4 contracts [KXBTC15M-26SEP221215-15] — skipping signal.
+[2026-09-22 16:14:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:15:02 UTC]   Outside window (opens 16:16 UTC)  | position open: True
+[2026-09-22 16:16:02 UTC]   ✓ Settled KXBTC15M-26SEP221215-15  P&L=$-2.86  Portfolio=$50.65
+[2026-09-22 16:16:02 UTC]   Outside window (opens 16:16 UTC)  | position open: False
+[2026-09-22 16:17:02 UTC] 
+[16:17:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:17:02 UTC]   SIGNAL: PASS  prob=64.1%  reason=No edge: buy -1.40% (need 5%), sell -9.54% (need 13%).
+[2026-09-22 16:18:02 UTC] 
+[16:18:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:18:02 UTC]   SIGNAL: PASS  prob=46.6%  reason=No edge: buy -8.88% (need 5%), sell -1.12% (need 13%).
+[2026-09-22 16:19:02 UTC] 
+[16:19:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:19:02 UTC]   SIGNAL: PASS  prob=27.9%  reason=No edge: buy -19.97% (need 5%), sell +8.21% (need 13%).
+[2026-09-22 16:20:02 UTC] 
+[16:20:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:20:02 UTC]   SIGNAL: PASS  prob=19.7%  reason=No edge: buy -19.14% (need 5%), sell +7.10% (need 13%).
+[2026-09-22 16:21:02 UTC] 
+[16:21:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:21:02 UTC]   SIGNAL: PASS  prob=23.7%  reason=No edge: buy -22.72% (need 5%), sell +11.56% (need 13%).
+[2026-09-22 16:22:02 UTC] 
+[16:22:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:22:02 UTC]   SIGNAL: PASS  prob=57.9%  reason=No edge: buy -3.61% (need 5%), sell -6.39% (need 13%).
+[2026-09-22 16:23:02 UTC] 
+[16:23:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:23:02 UTC]   SIGNAL: PASS  prob=38.8%  reason=No edge: buy -6.67% (need 5%), sell -3.33% (need 13%).
+[2026-09-22 16:24:02 UTC] 
+[16:24:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:24:02 UTC]   SIGNAL: PASS  prob=44.1%  reason=No edge: buy -11.41% (need 5%), sell +1.41% (need 13%).
+[2026-09-22 16:25:02 UTC] 
+[16:25:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:25:02 UTC]   SIGNAL: BUY YES  prob=80.7%  reason=Signal qualifies.
+[2026-09-22 16:25:02 UTC]   ORDER: BUY 5 @ 0.5300  side=bid  [KXBTC15M-26SEP221230-30]  dry_run=True
+[2026-09-22 16:25:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:25:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  5 contracts @ 0.5300  [KXBTC15M-26SEP221230-30]  order_id=DRY-RUN
+[2026-09-22 16:26:02 UTC] 
+[16:26:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:26:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221230-30] — skipping signal.
+[2026-09-22 16:27:02 UTC] 
+[16:27:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:27:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221230-30] — skipping signal.
+[2026-09-22 16:28:02 UTC] 
+[16:28:02 UTC] Window 16:16–16:29 UTC
+[2026-09-22 16:28:02 UTC]   Holding: BUY YES 5 contracts [KXBTC15M-26SEP221230-30] — skipping signal.
+[2026-09-22 16:29:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:30:02 UTC]   Outside window (opens 16:31 UTC)  | position open: True
+[2026-09-22 16:31:02 UTC]   ✓ Settled KXBTC15M-26SEP221230-30  P&L=$-2.74  Portfolio=$50.65
+[2026-09-22 16:31:02 UTC]   Outside window (opens 16:31 UTC)  | position open: False
+[2026-09-22 16:32:02 UTC] 
+[16:32:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:32:02 UTC]   SIGNAL: PASS  prob=44.9%  reason=No edge: buy -2.95% (need 5%), sell -8.40% (need 13%).
+[2026-09-22 16:33:02 UTC] 
+[16:33:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:33:02 UTC]   SIGNAL: PASS  prob=42.9%  reason=No edge: buy -17.80% (need 5%), sell +5.58% (need 13%).
+[2026-09-22 16:34:02 UTC] 
+[16:34:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:34:02 UTC]   SIGNAL: PASS  prob=58.8%  reason=No edge: buy +0.33% (need 5%), sell -11.94% (need 13%).
+[2026-09-22 16:35:02 UTC] 
+[16:35:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:35:02 UTC]   SIGNAL: BUY YES  prob=73.6%  reason=Signal qualifies.
+[2026-09-22 16:35:02 UTC]   ORDER: BUY 3 @ 0.5400  side=bid  [KXBTC15M-26SEP221245-45]  dry_run=True
+[2026-09-22 16:35:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:35:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  3 contracts @ 0.5400  [KXBTC15M-26SEP221245-45]  order_id=DRY-RUN
+[2026-09-22 16:36:02 UTC] 
+[16:36:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:36:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:37:02 UTC] 
+[16:37:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:37:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:38:02 UTC] 
+[16:38:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:38:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:39:02 UTC] 
+[16:39:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:39:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:40:02 UTC] 
+[16:40:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:40:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:41:02 UTC] 
+[16:41:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:41:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:42:02 UTC] 
+[16:42:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:42:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:43:02 UTC] 
+[16:43:02 UTC] Window 16:31–16:44 UTC
+[2026-09-22 16:43:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221245-45] — skipping signal.
+[2026-09-22 16:44:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 16:45:02 UTC]   Outside window (opens 16:46 UTC)  | position open: True
+[2026-09-22 16:46:02 UTC]   ✓ Settled KXBTC15M-26SEP221245-45  P&L=$+1.32  Portfolio=$50.65
+[2026-09-22 16:46:02 UTC]   Outside window (opens 16:46 UTC)  | position open: False
+[2026-09-22 16:47:02 UTC] 
+[16:47:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:47:02 UTC]   SIGNAL: PASS  prob=39.5%  reason=No edge: buy -12.62% (need 5%), sell -0.15% (need 13%).
+[2026-09-22 16:48:02 UTC] 
+[16:48:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:48:02 UTC]   SIGNAL: PASS  prob=31.3%  reason=No edge: buy -22.00% (need 5%), sell +5.49% (need 13%).
+[2026-09-22 16:49:02 UTC] 
+[16:49:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:49:02 UTC]   SIGNAL: BUY YES  prob=69.8%  reason=Signal qualifies.
+[2026-09-22 16:49:02 UTC]   ORDER: BUY 3 @ 0.5200  side=bid  [KXBTC15M-26SEP221300-00]  dry_run=True
+[2026-09-22 16:49:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 16:49:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  3 contracts @ 0.5200  [KXBTC15M-26SEP221300-00]  order_id=DRY-RUN
+[2026-09-22 16:50:02 UTC] 
+[16:50:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:50:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:51:02 UTC] 
+[16:51:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:51:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:52:02 UTC] 
+[16:52:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:52:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:53:02 UTC] 
+[16:53:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:53:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:54:02 UTC] 
+[16:54:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:54:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:55:02 UTC] 
+[16:55:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:55:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:56:02 UTC] 
+[16:56:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:56:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:57:02 UTC] 
+[16:57:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:57:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:58:02 UTC] 
+[16:58:02 UTC] Window 16:46–16:59 UTC
+[2026-09-22 16:58:02 UTC]   Holding: BUY YES 3 contracts [KXBTC15M-26SEP221300-00] — skipping signal.
+[2026-09-22 16:59:02 UTC]   Outside window (closed)  | position open: True
+[2026-09-22 17:00:02 UTC]   Outside window (opens 17:01 UTC)  | position open: True
+[2026-09-22 17:01:02 UTC]   ✓ Settled KXBTC15M-26SEP221300-00  P&L=$+1.38  Portfolio=$50.65
+[2026-09-22 17:01:02 UTC]   Outside window (opens 17:01 UTC)  | position open: False
+[2026-09-22 17:02:02 UTC] 
+[17:02:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:02:02 UTC]   SIGNAL: BUY YES  prob=72.4%  reason=Signal qualifies.
+[2026-09-22 17:02:02 UTC]   ORDER: BUY 2 @ 0.5900  side=bid  [KXBTC15M-26SEP221315-15]  dry_run=True
+[2026-09-22 17:02:02 UTC]   DRY RUN — order not submitted
+[2026-09-22 17:02:02 UTC] 
+  → ORDER PLACED [DRY RUN]: BUY YES  2 contracts @ 0.5900  [KXBTC15M-26SEP221315-15]  order_id=DRY-RUN
+[2026-09-22 17:03:02 UTC] 
+[17:03:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:03:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:04:02 UTC] 
+[17:04:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:04:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:05:02 UTC] 
+[17:05:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:05:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:06:02 UTC] 
+[17:06:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:06:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:07:02 UTC] 
+[17:07:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:07:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:08:02 UTC] 
+[17:08:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:08:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.
+[2026-09-22 17:09:02 UTC] 
+[17:09:02 UTC] Window 17:01–17:14 UTC
+[2026-09-22 17:09:02 UTC]   Holding: BUY YES 2 contracts [KXBTC15M-26SEP221315-15] — skipping signal.

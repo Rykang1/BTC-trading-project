@@ -1,0 +1,27 @@
+{
+  "portfolio_value": 942.6500000000001,
+  "available_balance": 900.95,
+  "trade_count": 11,
+  "win_count": 7,
+  "loss_count": 4,
+  "total_pnl": -57.35000000000002,
+  "open_position": {
+    "trade_id": "T0012",
+    "entered_at": "2026-09-22T17:02:02.005672+00:00",
+    "ticker": "KXBTC15M-26SEP221315-15",
+    "strike": 86458.76,
+    "close_time": "2026-09-22T17:15:00+00:00",
+    "direction": "BUY YES",
+    "n_contracts": 41,
+    "trade_price": 0.59,
+    "dollar_allocation": 41.0,
+    "total_fee": 0.7,
+    "net_cost": 41.7,
+    "model_prob": 0.7284736905791668,
+    "prob_low": 0.67055090052428,
+    "prob_high": 0.8349252686995533,
+    "raw_edge": 0.08055090052428004,
+    "net_edge": 0.06055090052428004,
+    "origin_price": 86509.03125
+  }
+}
