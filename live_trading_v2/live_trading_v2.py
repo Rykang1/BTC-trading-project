@@ -23,6 +23,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
+import threading
+
 
 import requests
 from dotenv import load_dotenv
@@ -33,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 load_dotenv(ROOT / ".env")
 
-from edge_v2 import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
+from edge import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
@@ -64,6 +66,58 @@ def tg(message: str) -> None:
         )
     except Exception:
         pass
+
+
+# ── Bot control ───────────────────────────────────────────────────────────────
+
+_trading_active = threading.Event()
+_trading_active.set()  # Start in "active" state
+_last_update_id = 0
+_state_ref: dict = {}  # shared reference for /status command
+
+
+def poll_telegram_commands() -> None:
+    """Background thread: poll Telegram for /stop, /resume, /status commands."""
+    global _last_update_id
+    while True:
+        try:
+            resp = requests.get(
+                f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/getUpdates",
+                params={"offset": _last_update_id + 1, "timeout": 30},
+                timeout=40,
+            )
+            updates = resp.json().get("result", [])
+            for update in updates:
+                _last_update_id = update["update_id"]
+                text = (update.get("message") or {}).get("text", "").strip().lower()
+                if text in ("/stop", "stop"):
+                    _trading_active.clear()
+                    log("🛑 Trading PAUSED via Telegram command.")
+                    tg("🛑 <b>Trading paused.</b> Send /resume to restart.")
+                elif text in ("/resume", "resume"):
+                    _trading_active.set()
+                    log("▶️ Trading RESUMED via Telegram command.")
+                    tg("▶️ <b>Trading resumed.</b>")
+                elif text in ("/status", "status"):
+                    s = _state_ref
+                    pos = s.get("open_position")
+                    pos_line = (
+                        f"Open: {pos['direction']} {pos['n_contracts']}x "
+                        f"[{pos['ticker']}] @ {pos['trade_price']:.4f}"
+                        if pos else "No open position"
+                    )
+                    tg(
+                        f"📊 <b>Status</b>\n"
+                        f"Trading: {'▶️ Active' if _trading_active.is_set() else '🛑 Paused'}\n"
+                        f"Portfolio: <b>${s.get('portfolio_value', 0):,.2f}</b>\n"
+                        f"Total P&L: ${s.get('total_pnl', 0):+,.2f}\n"
+                        f"Trades: {s.get('trade_count', 0)} "
+                        f"(W:{s.get('win_count', 0)} / L:{s.get('loss_count', 0)})\n"
+                        f"{pos_line}"
+                    )
+        except Exception as e:
+            log(f"Telegram poll error: {e}")
+        time.sleep(2)
 
 
 # ── Logging ───────────────────────────────────────────────────────────────────
@@ -105,6 +159,39 @@ def log_row(row: dict) -> None:
         writer = csv.DictWriter(f, fieldnames=TRADE_COLUMNS)
         writer.writerow({col: row.get(col, "") for col in TRADE_COLUMNS})
 
+# ── Metrics ───────────────────────────────────────────────────────────────────
+
+def compute_metrics() -> dict:
+    """Compute Sharpe ratio and Brier score from closed trades in CSV."""
+    pnls, probs, outcomes = [], [], []
+    try:
+        with open(TRADES_CSV, newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("direction") in ("PASS", ""):
+                    continue
+                if row.get("pnl") == "" or row.get("settled_yes") == "":
+                    continue
+                try:
+                    pnls.append(float(row["pnl"]))
+                    probs.append(float(row["model_prob"]))
+                    outcomes.append(float(row["settled_yes"]))
+                except (ValueError, KeyError):
+                    continue
+    except FileNotFoundError:
+        return {}
+
+    n = len(pnls)
+    if n < 2:
+        return {"n": n}
+
+    mean_pnl = sum(pnls) / n
+    variance = sum((x - mean_pnl) ** 2 for x in pnls) / (n - 1)
+    std_pnl  = variance ** 0.5
+
+    sharpe      = (mean_pnl / std_pnl * (n ** 0.5)) if std_pnl > 0 else 0.0
+    brier_score = sum((p - o) ** 2 for p, o in zip(probs, outcomes)) / n
+
+    return {"n": n, "sharpe": round(sharpe, 4), "brier": round(brier_score, 4)}
 
 # ── State ─────────────────────────────────────────────────────────────────────
 
@@ -346,6 +433,13 @@ def settle_position(state: dict, now: datetime) -> dict | None:
         state["loss_count"] += 1
     state["open_position"] = None
 
+    metrics = compute_metrics()
+    if metrics.get("n", 0) >= 2:
+        log(
+            f"  📊 Metrics (n={metrics['n']}): "
+            f"Sharpe={metrics['sharpe']:+.3f}  "
+            f"Brier={metrics['brier']:.4f}"
+        )
     return {
         "trade_id":          pos["trade_id"],
         "entered_at":        pos["entered_at"],
@@ -396,6 +490,9 @@ def sleep_until_next_minute() -> None:
 # ── Main loop ─────────────────────────────────────────────────────────────────
 
 def run(state: dict, dry_run: bool = False) -> None:
+    global _state_ref
+    _state_ref = state  # share state with poll_telegram_commands for /status
+
     mode = "DRY RUN" if dry_run else "LIVE"
     log(f"{'='*65}")
     log(f"LIVE TRADER STARTED [{mode}]  —  KXBTC15M")
@@ -407,8 +504,14 @@ def run(state: dict, dry_run: bool = False) -> None:
         f"🚀 <b>Live trader started [{mode}]</b>\n"
         f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
         f"Trades so far: {state['trade_count']} "
-        f"(W:{state['win_count']} / L:{state['loss_count']})"
+        f"(W:{state['win_count']} / L:{state['loss_count']})\n"
+        f"Commands: /stop  /resume  /status"
     )
+
+    if TELEGRAM_TOKEN and TELEGRAM_CHAT_ID:
+        t = threading.Thread(target=poll_telegram_commands, daemon=True)
+        t.start()
+        log("Telegram command polling active (/stop, /resume, /status)")
 
     ensure_csv()
     trade_id_counter = state.get("trade_count", 0) + 1
@@ -418,7 +521,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         window_open, window_close = current_market_window(now)
         in_window = window_open <= now < window_close
 
-        # ── A. Always try to settle open position ─────────────────────────────
+        # ── A. Always settle open positions — even while paused ───────────────
         settled_row = settle_position(state, now)
         if settled_row:
             log_row(settled_row)
@@ -428,6 +531,12 @@ def run(state: dict, dry_run: bool = False) -> None:
             outcome = "✅ WIN" if pnl > 0 else "❌ LOSS"
             log(f"  ✓ Settled {settled_row['ticker']}  "
                 f"P&L=${pnl:+.2f}  Portfolio=${state['portfolio_value']:,.2f}")
+            metrics = compute_metrics()
+            metrics_line = (
+                f"\n📊 Sharpe: {metrics['sharpe']:+.3f}  Brier: {metrics['brier']:.4f}"
+                f"  (n={metrics['n']})"
+                if metrics.get("n", 0) >= 2 else ""
+            )
             tg(
                 f"{outcome} <b>Position settled</b>\n"
                 f"Ticker: {settled_row['ticker']}\n"
@@ -437,9 +546,16 @@ def run(state: dict, dry_run: bool = False) -> None:
                 f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
                 f"Total P&L: ${state['total_pnl']:+,.2f}  "
                 f"W:{state['win_count']} / L:{state['loss_count']}"
+                f"{metrics_line}"
             )
 
-        # ── B. Outside window — sleep 1 min and retry ─────────────────────────
+        # ── B. Pause check — no new trades while paused ───────────────────────
+        if not _trading_active.is_set():
+            log("  ⏸ Trading paused — waiting for /resume ...")
+            _trading_active.wait(timeout=60)
+            continue
+
+        # ── C. Outside window — sleep 1 min and retry ─────────────────────────
         if not in_window:
             log(f"  Outside window "
                 f"({'opens ' + window_open.strftime('%H:%M UTC') if now < window_open else 'closed'})"
@@ -450,7 +566,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         log(f"\n[{now.strftime('%H:%M:%S UTC')}] "
             f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}")
 
-        # ── C. Skip signal if already holding ────────────────────────────────
+        # ── D. Skip signal if already holding ────────────────────────────────
         if state["open_position"] is not None:
             pos = state["open_position"]
             log(f"  Holding: {pos['direction']} {pos['n_contracts']} "
@@ -458,7 +574,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # ── D. Get signal ─────────────────────────────────────────────────────
+        # ── E. Get signal ─────────────────────────────────────────────────────
         try:
             signal = get_signal(
                 portfolio_value=state["portfolio_value"],
@@ -476,7 +592,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             f"prob={signal.get('model_prob', 0):.1%}  "
             f"reason={signal.get('reason', '')[:80]}")
 
-        # ── E. Log PASS ───────────────────────────────────────────────────────
+        # ── F. Log PASS ───────────────────────────────────────────────────────
         if decision == "PASS":
             log_row({
                 "trade_id":         f"PASS-{now.strftime('%Y%m%d%H%M')}",
@@ -494,7 +610,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # ── F. Place real order ───────────────────────────────────────────────
+        # ── G. Place real order ───────────────────────────────────────────────
         direction   = signal["decision"]    # "BUY YES" or "SELL YES"
         n_contracts = signal["n_contracts"]
         trade_price = signal["trade_price"] # float in [0, 1]

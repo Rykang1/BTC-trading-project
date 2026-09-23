@@ -159,6 +159,39 @@ def log_row(row: dict) -> None:
         writer = csv.DictWriter(f, fieldnames=TRADE_COLUMNS)
         writer.writerow({col: row.get(col, "") for col in TRADE_COLUMNS})
 
+# ── Metrics ───────────────────────────────────────────────────────────────────
+
+def compute_metrics() -> dict:
+    """Compute Sharpe ratio and Brier score from closed trades in CSV."""
+    pnls, probs, outcomes = [], [], []
+    try:
+        with open(TRADES_CSV, newline="") as f:
+            for row in csv.DictReader(f):
+                if row.get("direction") in ("PASS", ""):
+                    continue
+                if row.get("pnl") == "" or row.get("settled_yes") == "":
+                    continue
+                try:
+                    pnls.append(float(row["pnl"]))
+                    probs.append(float(row["model_prob"]))
+                    outcomes.append(float(row["settled_yes"]))
+                except (ValueError, KeyError):
+                    continue
+    except FileNotFoundError:
+        return {}
+
+    n = len(pnls)
+    if n < 2:
+        return {"n": n}
+
+    mean_pnl = sum(pnls) / n
+    variance = sum((x - mean_pnl) ** 2 for x in pnls) / (n - 1)
+    std_pnl  = variance ** 0.5
+
+    sharpe      = (mean_pnl / std_pnl * (n ** 0.5)) if std_pnl > 0 else 0.0
+    brier_score = sum((p - o) ** 2 for p, o in zip(probs, outcomes)) / n
+
+    return {"n": n, "sharpe": round(sharpe, 4), "brier": round(brier_score, 4)}
 
 # ── State ─────────────────────────────────────────────────────────────────────
 
@@ -400,6 +433,13 @@ def settle_position(state: dict, now: datetime) -> dict | None:
         state["loss_count"] += 1
     state["open_position"] = None
 
+    metrics = compute_metrics()
+    if metrics.get("n", 0) >= 2:
+        log(
+            f"  📊 Metrics (n={metrics['n']}): "
+            f"Sharpe={metrics['sharpe']:+.3f}  "
+            f"Brier={metrics['brier']:.4f}"
+        )
     return {
         "trade_id":          pos["trade_id"],
         "entered_at":        pos["entered_at"],
@@ -491,6 +531,12 @@ def run(state: dict, dry_run: bool = False) -> None:
             outcome = "✅ WIN" if pnl > 0 else "❌ LOSS"
             log(f"  ✓ Settled {settled_row['ticker']}  "
                 f"P&L=${pnl:+.2f}  Portfolio=${state['portfolio_value']:,.2f}")
+            metrics = compute_metrics()
+            metrics_line = (
+                f"\n📊 Sharpe: {metrics['sharpe']:+.3f}  Brier: {metrics['brier']:.4f}"
+                f"  (n={metrics['n']})"
+                if metrics.get("n", 0) >= 2 else ""
+            )
             tg(
                 f"{outcome} <b>Position settled</b>\n"
                 f"Ticker: {settled_row['ticker']}\n"
@@ -500,6 +546,7 @@ def run(state: dict, dry_run: bool = False) -> None:
                 f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
                 f"Total P&L: ${state['total_pnl']:+,.2f}  "
                 f"W:{state['win_count']} / L:{state['loss_count']}"
+                f"{metrics_line}"
             )
 
         # ── B. Pause check — no new trades while paused ───────────────────────
