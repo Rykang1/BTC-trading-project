@@ -27,12 +27,9 @@ buckets_scholes_paper_test/__pycache__/paper_test_edge.cpython-314.pyc
 buckets_scholes_paper_test/v1_results/paper_trades.csv
 buckets_scholes_paper_test/v1_results/state.json
 un_bucket_scholes/__pycache__/paper_test_edge.cpython-314.pyc
-.gitignore
 un_bucket_scholes/v1_results/paper_trades.csv
-.gitignore
 un_bucket_scholes/v1_results/state.json
 unsuccessful/loose_scholes_paper_test/v2_results/paper_trades.csv
-.gitignore
 unsuccessful/loose_scholes_paper_test/v2_results/state.json
 unsuccessful/tight_scholes_paper_test/v1_results/paper_trades.csv
 unsuccessful/tight_scholes_paper_test/v1_results/state.json
