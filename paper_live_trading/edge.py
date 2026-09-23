@@ -622,14 +622,13 @@ def get_signal(
 
     buy_qualifies  = net_buy  >= MIN_NET_EDGE_BUY
     sell_qualifies = net_sell >= MIN_NET_EDGE_SELL
-
     if buy_qualifies and (not sell_qualifies or net_buy >= net_sell):
         direction, net_edge, raw_edge, trade_price, dir_key = (
-            "BUY YES", net_buy, raw_buy, yes_ask, "buy"
+            "BUY YES", net_buy, raw_buy, min(yes_ask + 0.01, 0.99), "buy"
         )
     elif sell_qualifies:
         direction, net_edge, raw_edge, trade_price, dir_key = (
-            "SELL YES", net_sell, raw_sell, yes_bid, "sell"
+            "SELL YES", net_sell, raw_sell, max(yes_bid - 0.01, 0.01), "sell"
         )
     else:
         return {
