@@ -6052,3 +6052,450 @@
 [2026-09-23 14:55:02 UTC]   SIGNAL: PASS  prob=89.1%  reason=No edge: buy -7.96% (need 6%), sell -3.98% (need 8%).
 [2026-09-23 14:55:08 UTC] 🛑 Trading PAUSED via Telegram command.
 [2026-09-23 14:56:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 14:57:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 14:58:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 14:58:37 UTC] Resuming. Portfolio: $49.56  Trades: 0
+[2026-09-23 14:58:37 UTC] =================================================================
+[2026-09-23 14:58:37 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 14:58:37 UTC] Portfolio : $49.56
+[2026-09-23 14:58:37 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 14:58:37 UTC] =================================================================
+[2026-09-23 14:58:38 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 14:58:38 UTC] 
+[14:58:38 UTC] Window 14:46–14:59 UTC
+[2026-09-23 14:58:38 UTC]   SIGNAL: PASS  prob=93.1%  reason=No edge: buy -10.15% (need 6%), sell +3.05% (need 8%).
+[2026-09-23 14:58:51 UTC] 🛑 Trading PAUSED via Telegram command.
+[2026-09-23 14:59:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 15:00:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 15:01:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 15:02:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 15:03:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 15:03:07 UTC] ▶️ Trading RESUMED via Telegram command.
+[2026-09-23 15:03:07 UTC] 
+[15:03:07 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:03:07 UTC]   SIGNAL: PASS  prob=63.2%  reason=No edge: buy -7.55% (need 6%), sell -9.88% (need 8%).
+[2026-09-23 15:04:02 UTC] 
+[15:04:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:04:02 UTC]   SIGNAL: PASS  prob=51.2%  reason=No edge: buy -7.34% (need 6%), sell -2.66% (need 8%).
+[2026-09-23 15:05:02 UTC] 
+[15:05:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:05:02 UTC]   SIGNAL: PASS  prob=51.7%  reason=No edge: buy -4.76% (need 6%), sell -5.24% (need 8%).
+[2026-09-23 15:05:49 UTC] State reset. Kalshi balance: $50.02
+[2026-09-23 15:05:49 UTC] =================================================================
+[2026-09-23 15:05:49 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:05:49 UTC] Portfolio : $50.02
+[2026-09-23 15:05:49 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:05:49 UTC] =================================================================
+[2026-09-23 15:05:50 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:05:50 UTC] 
+[15:05:50 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:05:50 UTC]   SIGNAL: SELL YES  prob=51.8%  reason=Signal qualifies.
+[2026-09-23 15:05:50 UTC]   ORDER: SELL 1 @ 0.6500  side=ask  [KXBTC15M-26SEP231115-15]  dry_run=False
+[2026-09-23 15:05:50 UTC]   ORDER ERROR: ValueError: invalid literal for int() with base 10: '0.00'
+[2026-09-23 15:05:50 UTC]   Order failed or zero fill — skipping position record.
+[2026-09-23 15:06:00 UTC] 🛑 Trading PAUSED via Telegram command.
+[2026-09-23 15:06:02 UTC]   ⏸ Trading paused — waiting for /resume ...
+[2026-09-23 15:06:03 UTC] ▶️ Trading RESUMED via Telegram command.
+[2026-09-23 15:06:03 UTC] 
+[15:06:03 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:06:03 UTC]   SIGNAL: PASS  prob=57.1%  reason=No edge: buy -6.38% (need 6%), sell -4.51% (need 8%).
+[2026-09-23 15:07:02 UTC] 
+[15:07:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:07:02 UTC]   SIGNAL: PASS  prob=53.5%  reason=No edge: buy -9.04% (need 6%), sell -0.96% (need 8%).
+[2026-09-23 15:08:02 UTC] 
+[15:08:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:08:02 UTC]   SIGNAL: PASS  prob=62.5%  reason=No edge: buy -4.06% (need 6%), sell -8.06% (need 8%).
+[2026-09-23 15:09:02 UTC] 
+[15:09:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:09:02 UTC]   SIGNAL: PASS  prob=84.3%  reason=No edge: buy -4.79% (need 6%), sell -10.53% (need 8%).
+[2026-09-23 15:10:02 UTC] 
+[15:10:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:10:02 UTC]   SIGNAL: PASS  prob=74.8%  reason=No edge: buy -10.07% (need 6%), sell -4.22% (need 8%).
+[2026-09-23 15:11:02 UTC] 
+[15:11:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:11:02 UTC]   SIGNAL: PASS  prob=0.0%  reason=Kelly allocation rounds to 0 contracts.
+[2026-09-23 15:12:02 UTC] 
+[15:12:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:12:06 UTC] Resuming. Portfolio: $50.02  Trades: 0
+[2026-09-23 15:12:06 UTC] =================================================================
+[2026-09-23 15:12:06 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:12:06 UTC] Portfolio : $50.02
+[2026-09-23 15:12:06 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:12:06 UTC] =================================================================
+[2026-09-23 15:12:07 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:12:07 UTC] 
+[15:12:07 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:12:07 UTC]   SIGNAL: PASS  prob=84.5%  reason=No edge: buy -10.20% (need 6%), sell +0.91% (need 8%).
+[2026-09-23 15:13:02 UTC] 
+[15:13:02 UTC] Window 15:01–15:14 UTC
+[2026-09-23 15:13:02 UTC]   SIGNAL: PASS  prob=92.0%  reason=No edge: buy -10.55% (need 6%), sell +3.45% (need 8%).
+[2026-09-23 15:14:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 15:15:02 UTC]   Outside window (opens 15:16 UTC)  | position open: False
+[2026-09-23 15:16:02 UTC]   Outside window (opens 15:16 UTC)  | position open: False
+[2026-09-23 15:17:02 UTC] 
+[15:17:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:17:02 UTC]   SIGNAL: PASS  prob=69.5%  reason=No edge: buy -3.67% (need 6%), sell -31.49% (need 8%).
+[2026-09-23 15:17:17 UTC] Resuming. Portfolio: $50.02  Trades: 0
+[2026-09-23 15:17:17 UTC] =================================================================
+[2026-09-23 15:17:17 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:17:17 UTC] Portfolio : $50.02
+[2026-09-23 15:17:17 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:17:17 UTC] =================================================================
+[2026-09-23 15:17:17 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:17:17 UTC] 
+[15:17:17 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:17:17 UTC]   SIGNAL: PASS  prob=69.3%  reason=No edge: buy -1.64% (need 6%), sell -31.92% (need 8%).
+[2026-09-23 15:17:38 UTC] Resuming. Portfolio: $50.02  Trades: 0
+[2026-09-23 15:17:38 UTC] =================================================================
+[2026-09-23 15:17:38 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:17:38 UTC] Portfolio : $50.02
+[2026-09-23 15:17:38 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:17:38 UTC] =================================================================
+[2026-09-23 15:17:38 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:17:38 UTC] 
+[15:17:38 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:17:39 UTC]   SIGNAL: PASS  prob=69.5%  reason=No edge: buy -1.39% (need 6%), sell -31.32% (need 8%).
+[2026-09-23 15:18:02 UTC] 
+[15:18:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:18:02 UTC]   SIGNAL: PASS  prob=61.0%  reason=No edge: buy +2.33% (need 6%), sell -23.65% (need 8%).
+[2026-09-23 15:18:41 UTC] Resuming. Portfolio: $50.02  Trades: 0
+[2026-09-23 15:18:41 UTC] =================================================================
+[2026-09-23 15:18:41 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:18:41 UTC] Portfolio : $50.02
+[2026-09-23 15:18:41 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:18:41 UTC] =================================================================
+[2026-09-23 15:18:42 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:18:42 UTC] 
+[15:18:42 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:18:42 UTC]   SIGNAL: PASS  prob=61.2%  reason=No edge: buy +3.58% (need 6%), sell -23.62% (need 8%).
+[2026-09-23 15:19:02 UTC] 
+[15:19:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:19:02 UTC]   SIGNAL: PASS  prob=37.1%  reason=No edge: buy -26.80% (need 6%), sell +7.74% (need 8%).
+[2026-09-23 15:19:43 UTC] State reset. Kalshi balance: $49.67
+[2026-09-23 15:19:43 UTC] =================================================================
+[2026-09-23 15:19:43 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:19:43 UTC] Portfolio : $49.67
+[2026-09-23 15:19:43 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:19:43 UTC] =================================================================
+[2026-09-23 15:19:43 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:19:43 UTC] 
+[15:19:43 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:19:43 UTC]   SIGNAL: PASS  prob=36.7%  reason=No edge: buy -16.58% (need 6%), sell -1.82% (need 8%).
+[2026-09-23 15:20:02 UTC] 
+[15:20:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:20:02 UTC]   SIGNAL: PASS  prob=39.3%  reason=No edge: buy -11.68% (need 6%), sell -4.67% (need 8%).
+[2026-09-23 15:20:07 UTC] Resuming. Portfolio: $49.67  Trades: 0
+[2026-09-23 15:20:07 UTC] =================================================================
+[2026-09-23 15:20:07 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:20:07 UTC] Portfolio : $49.67
+[2026-09-23 15:20:07 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:20:07 UTC] =================================================================
+[2026-09-23 15:20:07 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:20:07 UTC] 
+[15:20:07 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:20:08 UTC]   SIGNAL: PASS  prob=39.3%  reason=No edge: buy -11.53% (need 6%), sell -4.64% (need 8%).
+[2026-09-23 15:21:02 UTC] 
+[15:21:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:21:02 UTC]   SIGNAL: PASS  prob=36.5%  reason=No edge: buy -14.46% (need 6%), sell -2.36% (need 8%).
+[2026-09-23 15:22:02 UTC] 
+[15:22:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:22:02 UTC]   SIGNAL: PASS  prob=25.7%  reason=No edge: buy -11.70% (need 6%), sell -7.02% (need 8%).
+[2026-09-23 15:23:02 UTC] 
+[15:23:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:23:02 UTC]   SIGNAL: PASS  prob=41.2%  reason=No edge: buy -6.27% (need 6%), sell -5.69% (need 8%).
+[2026-09-23 15:24:02 UTC] 
+[15:24:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:24:02 UTC]   SIGNAL: PASS  prob=33.5%  reason=No edge: buy -13.37% (need 6%), sell -1.03% (need 8%).
+[2026-09-23 15:25:02 UTC] 
+[15:25:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:25:02 UTC]   SIGNAL: PASS  prob=21.9%  reason=No edge: buy -17.83% (need 6%), sell +2.70% (need 8%).
+[2026-09-23 15:26:02 UTC] 
+[15:26:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:26:02 UTC]   SIGNAL: PASS  prob=26.3%  reason=No edge: buy -16.62% (need 6%), sell +3.00% (need 8%).
+[2026-09-23 15:27:02 UTC] 
+[15:27:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:27:02 UTC]   SIGNAL: PASS  prob=60.3%  reason=No edge: buy +4.84% (need 6%), sell -14.84% (need 8%).
+[2026-09-23 15:27:13 UTC] Resuming. Portfolio: $49.67  Trades: 0
+[2026-09-23 15:27:13 UTC] =================================================================
+[2026-09-23 15:27:13 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 15:27:13 UTC] Portfolio : $49.67
+[2026-09-23 15:27:13 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 15:27:13 UTC] =================================================================
+[2026-09-23 15:27:13 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 15:27:13 UTC] 
+[15:27:13 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:27:13 UTC]   SIGNAL: PASS  prob=60.6%  reason=No edge: buy +5.07% (need 6%), sell -15.07% (need 8%).
+[2026-09-23 15:28:02 UTC] 
+[15:28:02 UTC] Window 15:16–15:29 UTC
+[2026-09-23 15:28:02 UTC]   SIGNAL: PASS  prob=43.5%  reason=No edge: buy -12.00% (need 6%), sell +2.00% (need 8%).
+[2026-09-23 15:29:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 15:30:02 UTC]   Outside window (opens 15:31 UTC)  | position open: False
+[2026-09-23 15:31:02 UTC]   Outside window (opens 15:31 UTC)  | position open: False
+[2026-09-23 15:32:02 UTC] 
+[15:32:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:32:02 UTC]   SIGNAL: PASS  prob=23.7%  reason=No edge: buy -26.65% (need 6%), sell -3.11% (need 8%).
+[2026-09-23 15:33:02 UTC] 
+[15:33:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:33:02 UTC]   SIGNAL: PASS  prob=22.1%  reason=No edge: buy -26.56% (need 6%), sell -1.43% (need 8%).
+[2026-09-23 15:34:02 UTC] 
+[15:34:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:34:02 UTC]   SIGNAL: PASS  prob=25.6%  reason=No edge: buy -16.02% (need 6%), sell -8.45% (need 8%).
+[2026-09-23 15:35:02 UTC] 
+[15:35:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:35:02 UTC]   SIGNAL: PASS  prob=40.2%  reason=No edge: buy -2.79% (need 6%), sell -12.26% (need 8%).
+[2026-09-23 15:36:02 UTC] 
+[15:36:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:36:02 UTC]   SIGNAL: PASS  prob=50.3%  reason=No edge: buy +0.76% (need 6%), sell -10.76% (need 8%).
+[2026-09-23 15:37:02 UTC] 
+[15:37:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:37:02 UTC]   SIGNAL: PASS  prob=27.3%  reason=No edge: buy -11.65% (need 6%), sell -7.63% (need 8%).
+[2026-09-23 15:38:02 UTC] 
+[15:38:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:38:02 UTC]   SIGNAL: PASS  prob=7.4%  reason=No edge: buy -12.28% (need 6%), sell -0.57% (need 8%).
+[2026-09-23 15:39:02 UTC] 
+[15:39:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:39:02 UTC]   SIGNAL: PASS  prob=8.2%  reason=No edge: buy -10.34% (need 6%), sell -1.94% (need 8%).
+[2026-09-23 15:40:02 UTC] 
+[15:40:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:40:02 UTC]   SIGNAL: PASS  prob=4.5%  reason=No edge: buy -4.87% (need 6%), sell -3.26% (need 8%).
+[2026-09-23 15:41:02 UTC] 
+[15:41:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:41:02 UTC]   SIGNAL: PASS  prob=3.2%  reason=No edge: buy -2.35% (need 6%), sell -4.75% (need 8%).
+[2026-09-23 15:42:02 UTC] 
+[15:42:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:42:02 UTC]   SIGNAL: PASS  prob=4.8%  reason=No edge: buy -1.69% (need 6%), sell -5.41% (need 8%).
+[2026-09-23 15:43:02 UTC] 
+[15:43:02 UTC] Window 15:31–15:44 UTC
+[2026-09-23 15:43:02 UTC]   SIGNAL: PASS  prob=2.4%  reason=No edge: buy -4.20% (need 6%), sell -2.81% (need 8%).
+[2026-09-23 15:44:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 15:45:02 UTC]   Outside window (opens 15:46 UTC)  | position open: False
+[2026-09-23 15:46:02 UTC]   Outside window (opens 15:46 UTC)  | position open: False
+[2026-09-23 15:47:02 UTC] 
+[15:47:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:47:02 UTC]   SIGNAL: PASS  prob=41.6%  reason=No edge: buy -22.11% (need 6%), sell +1.82% (need 8%).
+[2026-09-23 15:48:02 UTC] 
+[15:48:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:48:02 UTC]   SIGNAL: PASS  prob=27.1%  reason=No edge: buy -28.74% (need 6%), sell -2.37% (need 8%).
+[2026-09-23 15:49:02 UTC] 
+[15:49:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:49:02 UTC]   SIGNAL: PASS  prob=20.4%  reason=No edge: buy -30.02% (need 6%), sell +1.20% (need 8%).
+[2026-09-23 15:50:02 UTC] 
+[15:50:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:50:02 UTC]   SIGNAL: PASS  prob=26.9%  reason=No edge: buy -23.51% (need 6%), sell -2.38% (need 8%).
+[2026-09-23 15:51:02 UTC] 
+[15:51:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:51:02 UTC]   SIGNAL: PASS  prob=28.8%  reason=No edge: buy -21.44% (need 6%), sell -1.45% (need 8%).
+[2026-09-23 15:52:02 UTC] 
+[15:52:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:52:02 UTC]   SIGNAL: PASS  prob=21.2%  reason=No edge: buy -27.19% (need 6%), sell +3.99% (need 8%).
+[2026-09-23 15:53:02 UTC] 
+[15:53:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:53:02 UTC]   SIGNAL: PASS  prob=9.1%  reason=No edge: buy -20.30% (need 6%), sell +2.54% (need 8%).
+[2026-09-23 15:54:02 UTC] 
+[15:54:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:54:02 UTC]   SIGNAL: PASS  prob=3.3%  reason=No edge: buy -8.22% (need 6%), sell +0.04% (need 8%).
+[2026-09-23 15:55:02 UTC] 
+[15:55:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:55:02 UTC]   SIGNAL: PASS  prob=1.2%  reason=No edge: buy -10.50% (need 6%), sell +4.69% (need 8%).
+[2026-09-23 15:56:02 UTC] 
+[15:56:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:56:02 UTC]   SIGNAL: PASS  prob=0.9%  reason=No edge: buy -7.60% (need 6%), sell +2.06% (need 8%).
+[2026-09-23 15:57:02 UTC] 
+[15:57:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:57:02 UTC]   SIGNAL: PASS  prob=0.9%  reason=No edge: buy -2.40% (need 6%), sell -3.14% (need 8%).
+[2026-09-23 15:58:02 UTC] 
+[15:58:02 UTC] Window 15:46–15:59 UTC
+[2026-09-23 15:58:02 UTC]   SIGNAL: PASS  prob=1.7%  reason=No edge: buy -2.20% (need 6%), sell -4.08% (need 8%).
+[2026-09-23 15:59:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 16:00:02 UTC]   Outside window (opens 16:01 UTC)  | position open: False
+[2026-09-23 16:01:02 UTC]   Outside window (opens 16:01 UTC)  | position open: False
+[2026-09-23 16:02:02 UTC] 
+[16:02:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:02:02 UTC]   SIGNAL: PASS  prob=2.3%  reason=No edge: buy -20.00% (need 6%), sell +5.13% (need 8%).
+[2026-09-23 16:03:02 UTC] 
+[16:03:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:03:02 UTC]   SIGNAL: PASS  prob=1.1%  reason=No edge: buy -16.00% (need 6%), sell +7.27% (need 8%).
+[2026-09-23 16:04:02 UTC] 
+[16:04:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:04:02 UTC]   SIGNAL: PASS  prob=2.7%  reason=No edge: buy -19.99% (need 6%), sell +5.99% (need 8%).
+[2026-09-23 16:05:02 UTC] 
+[16:05:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:05:02 UTC]   SIGNAL: PASS  prob=21.6%  reason=No edge: buy -29.60% (need 6%), sell -1.91% (need 8%).
+[2026-09-23 16:06:02 UTC] 
+[16:06:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:06:02 UTC]   SIGNAL: BUY YES  prob=80.4%  reason=Signal qualifies.
+[2026-09-23 16:06:02 UTC]   ORDER: BUY 4 @ 0.5700  side=bid  [KXBTC15M-26SEP231215-15]  dry_run=False
+[2026-09-23 16:06:03 UTC]   ORDER ERROR: 400 {"error":{"code":"insufficient_balance","message":"insufficient balance"}}
+[2026-09-23 16:06:03 UTC]   Order failed or zero fill — skipping position record.
+[2026-09-23 16:07:02 UTC] 
+[16:07:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:07:02 UTC]   SIGNAL: BUY YES  prob=93.1%  reason=Signal qualifies.
+[2026-09-23 16:07:02 UTC]   ORDER: BUY 4 @ 0.8000  side=bid  [KXBTC15M-26SEP231215-15]  dry_run=False
+[2026-09-23 16:07:02 UTC]   ORDER ERROR: 400 {"error":{"code":"insufficient_balance","message":"insufficient balance"}}
+[2026-09-23 16:07:03 UTC]   Order failed or zero fill — skipping position record.
+[2026-09-23 16:08:02 UTC] 
+[16:08:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:08:02 UTC]   SIGNAL: PASS  prob=95.8%  reason=No edge: buy +0.50% (need 6%), sell -7.60% (need 8%).
+[2026-09-23 16:09:02 UTC] 
+[16:09:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:09:02 UTC]   SIGNAL: PASS  prob=98.0%  reason=No edge: buy +2.82% (need 6%), sell -9.40% (need 8%).
+[2026-09-23 16:10:02 UTC] 
+[16:10:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:10:02 UTC]   SIGNAL: PASS  prob=99.0%  reason=No edge: buy -2.97% (need 6%), sell -2.60% (need 8%).
+[2026-09-23 16:11:02 UTC] 
+[16:11:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:11:02 UTC]   SIGNAL: PASS  prob=99.1%  reason=No edge: buy -3.64% (need 6%), sell -1.90% (need 8%).
+[2026-09-23 16:12:02 UTC] 
+[16:12:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:12:02 UTC]   SIGNAL: PASS  prob=99.6%  reason=No edge: buy -3.49% (need 6%), sell -1.50% (need 8%).
+[2026-09-23 16:13:02 UTC] 
+[16:13:02 UTC] Window 16:01–16:14 UTC
+[2026-09-23 16:13:02 UTC]   SIGNAL: PASS  prob=0.0%  reason=Missing or invalid YES bid/ask.
+[2026-09-23 16:14:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 16:15:02 UTC]   Outside window (opens 16:16 UTC)  | position open: False
+[2026-09-23 16:16:02 UTC]   Outside window (opens 16:16 UTC)  | position open: False
+[2026-09-23 16:16:06 UTC] State reset. Kalshi balance: $49.67
+[2026-09-23 16:16:06 UTC] =================================================================
+[2026-09-23 16:16:06 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:16:06 UTC] Portfolio : $49.67
+[2026-09-23 16:16:06 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:16:06 UTC] =================================================================
+[2026-09-23 16:16:07 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:16:07 UTC]   Outside window (opens 16:16 UTC)  | position open: False
+[2026-09-23 16:17:02 UTC] 
+[16:17:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:17:02 UTC]   SIGNAL: PASS  prob=46.5%  reason=No edge: buy -3.96% (need 6%), sell -6.04% (need 8%).
+[2026-09-23 16:17:13 UTC] Resuming. Portfolio: $49.67  Trades: 0
+[2026-09-23 16:17:13 UTC] =================================================================
+[2026-09-23 16:17:13 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:17:13 UTC] Portfolio : $49.67
+[2026-09-23 16:17:13 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:17:13 UTC] =================================================================
+[2026-09-23 16:17:13 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:17:13 UTC] 
+[16:17:13 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:17:13 UTC]   SIGNAL: PASS  prob=46.5%  reason=No edge: buy -12.98% (need 6%), sell +2.98% (need 8%).
+[2026-09-23 16:18:02 UTC] 
+[16:18:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:18:02 UTC]   SIGNAL: PASS  prob=51.8%  reason=No edge: buy -4.72% (need 6%), sell -5.28% (need 8%).
+[2026-09-23 16:19:02 UTC] 
+[16:19:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:19:02 UTC]   SIGNAL: PASS  prob=42.1%  reason=No edge: buy -9.03% (need 6%), sell -1.64% (need 8%).
+[2026-09-23 16:20:02 UTC] 
+[16:20:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:20:02 UTC]   SIGNAL: PASS  prob=39.0%  reason=No edge: buy -7.98% (need 6%), sell -3.55% (need 8%).
+[2026-09-23 16:21:02 UTC] 
+[16:21:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:21:02 UTC]   SIGNAL: PASS  prob=46.6%  reason=No edge: buy -2.92% (need 6%), sell -7.08% (need 8%).
+[2026-09-23 16:21:55 UTC] Resuming. Portfolio: $49.67  Trades: 0
+[2026-09-23 16:21:55 UTC] =================================================================
+[2026-09-23 16:21:55 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:21:55 UTC] Portfolio : $49.67
+[2026-09-23 16:21:55 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:21:55 UTC] =================================================================
+[2026-09-23 16:21:56 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:21:56 UTC] 
+[16:21:56 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:21:56 UTC]   SIGNAL: PASS  prob=21.6%  reason=No edge: buy -8.96% (need 6%), sell -5.80% (need 8%).
+[2026-09-23 16:22:02 UTC] 
+[16:22:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:22:02 UTC]   SIGNAL: PASS  prob=13.6%  reason=No edge: buy -16.21% (need 6%), sell +2.12% (need 8%).
+[2026-09-23 16:23:02 UTC] 
+[16:23:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:23:02 UTC]   SIGNAL: PASS  prob=25.8%  reason=No edge: buy +3.24% (need 6%), sell -14.26% (need 8%).
+[2026-09-23 16:24:02 UTC] 
+[16:24:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:24:02 UTC]   SIGNAL: SELL YES  prob=16.4%  reason=Signal qualifies.
+[2026-09-23 16:24:02 UTC]   ORDER: SELL 4 @ 0.3000  side=ask  [KXBTC15M-26SEP231230-30]  dry_run=False
+[2026-09-23 16:24:03 UTC]   ORDER ERROR: 400 {"error":{"code":"insufficient_balance","message":"insufficient balance"}}
+[2026-09-23 16:24:03 UTC]   Order failed or zero fill — skipping position record.
+[2026-09-23 16:25:02 UTC] 
+[16:25:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:25:02 UTC]   SIGNAL: PASS  prob=15.1%  reason=No edge: buy -5.57% (need 6%), sell -4.32% (need 8%).
+[2026-09-23 16:26:02 UTC] 
+[16:26:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:26:02 UTC]   SIGNAL: PASS  prob=17.4%  reason=No edge: buy -5.93% (need 6%), sell -4.28% (need 8%).
+[2026-09-23 16:27:02 UTC] 
+[16:27:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:27:02 UTC]   SIGNAL: PASS  prob=19.6%  reason=No edge: buy +1.74% (need 6%), sell -10.14% (need 8%).
+[2026-09-23 16:28:02 UTC] 
+[16:28:02 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:28:02 UTC]   SIGNAL: PASS  prob=11.2%  reason=No edge: buy +1.46% (need 6%), sell -8.56% (need 8%).
+[2026-09-23 16:28:05 UTC] Resuming. Portfolio: $49.67  Trades: 0
+[2026-09-23 16:28:05 UTC] =================================================================
+[2026-09-23 16:28:05 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:28:05 UTC] Portfolio : $49.67
+[2026-09-23 16:28:05 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:28:05 UTC] =================================================================
+[2026-09-23 16:28:06 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:28:06 UTC] 
+[16:28:06 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:28:06 UTC]   SIGNAL: PASS  prob=10.9%  reason=No edge: buy +3.71% (need 6%), sell -10.91% (need 8%).
+[2026-09-23 16:28:49 UTC] Resuming. Portfolio: $49.67  Trades: 0
+[2026-09-23 16:28:49 UTC] =================================================================
+[2026-09-23 16:28:49 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:28:49 UTC] Portfolio : $49.67
+[2026-09-23 16:28:49 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:28:49 UTC] =================================================================
+[2026-09-23 16:28:50 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:28:50 UTC] 
+[16:28:50 UTC] Window 16:16–16:29 UTC
+[2026-09-23 16:28:50 UTC]   SIGNAL: PASS  prob=8.1%  reason=No edge: buy +4.31% (need 6%), sell -11.41% (need 8%).
+[2026-09-23 16:29:02 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 16:29:10 UTC] State reset. Kalshi balance: $49.42
+[2026-09-23 16:29:10 UTC] =================================================================
+[2026-09-23 16:29:10 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:29:10 UTC] Portfolio : $49.42
+[2026-09-23 16:29:10 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:29:10 UTC] =================================================================
+[2026-09-23 16:29:10 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:29:10 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 16:29:17 UTC] Resuming. Portfolio: $49.42  Trades: 0
+[2026-09-23 16:29:17 UTC] =================================================================
+[2026-09-23 16:29:17 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:29:17 UTC] Portfolio : $49.42
+[2026-09-23 16:29:17 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:29:17 UTC] =================================================================
+[2026-09-23 16:29:18 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:29:18 UTC]   Outside window (closed)  | position open: False
+[2026-09-23 16:30:02 UTC]   Outside window (opens 16:31 UTC)  | position open: False
+[2026-09-23 16:31:02 UTC]   Outside window (opens 16:31 UTC)  | position open: False
+[2026-09-23 16:32:02 UTC] 
+[16:32:02 UTC] Window 16:31–16:44 UTC
+[2026-09-23 16:32:02 UTC]   SIGNAL: PASS  prob=67.8%  reason=No edge: buy -9.01% (need 6%), sell -6.51% (need 8%).
+[2026-09-23 16:32:13 UTC] Resuming. Portfolio: $49.42  Trades: 0
+[2026-09-23 16:32:13 UTC] =================================================================
+[2026-09-23 16:32:13 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:32:13 UTC] Portfolio : $49.42
+[2026-09-23 16:32:13 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:32:13 UTC] =================================================================
+[2026-09-23 16:32:14 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:32:14 UTC] 
+[16:32:14 UTC] Window 16:31–16:44 UTC
+[2026-09-23 16:32:14 UTC]   SIGNAL: PASS  prob=67.9%  reason=No edge: buy -8.88% (need 6%), sell -6.54% (need 8%).
+[2026-09-23 16:33:02 UTC] 
+[16:33:02 UTC] Window 16:31–16:44 UTC
+[2026-09-23 16:33:02 UTC]   SIGNAL: PASS  prob=63.9%  reason=No edge: buy -7.92% (need 6%), sell -4.94% (need 8%).
+[2026-09-23 16:33:40 UTC] Resuming. Portfolio: $49.42  Trades: 0
+[2026-09-23 16:33:40 UTC] =================================================================
+[2026-09-23 16:33:40 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:33:40 UTC] Portfolio : $49.42
+[2026-09-23 16:33:40 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:33:40 UTC] =================================================================
+[2026-09-23 16:33:41 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:33:41 UTC] 
+[16:33:41 UTC] Window 16:31–16:44 UTC
+[2026-09-23 16:33:41 UTC]   SIGNAL: PASS  prob=64.2%  reason=No edge: buy -6.57% (need 6%), sell -6.00% (need 8%).
+[2026-09-23 16:34:02 UTC] 
+[16:34:02 UTC] Window 16:31–16:44 UTC
+[2026-09-23 16:34:02 UTC]   SIGNAL: PASS  prob=67.8%  reason=No edge: buy -5.65% (need 6%), sell -8.32% (need 8%).
+[2026-09-23 16:34:24 UTC] Resuming. Portfolio: $49.42  Trades: 0
+[2026-09-23 16:34:24 UTC] =================================================================
+[2026-09-23 16:34:24 UTC] LIVE TRADER STARTED [LIVE]  —  KXBTC15M
+[2026-09-23 16:34:24 UTC] Portfolio : $49.42
+[2026-09-23 16:34:24 UTC] Results   : /home/ubuntu/BTC-trading-project/live_trading/live_results/live_trades.csv
+[2026-09-23 16:34:24 UTC] =================================================================
+[2026-09-23 16:34:25 UTC] Telegram command polling active (/stop, /resume, /status)
+[2026-09-23 16:34:25 UTC] 
+[16:34:25 UTC] Window 16:31–16:44 UTC
+[2026-09-23 16:34:25 UTC]   SIGNAL: PASS  prob=68.0%  reason=No edge: buy -5.37% (need 6%), sell -8.44% (need 8%).
