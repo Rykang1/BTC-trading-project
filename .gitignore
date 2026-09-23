@@ -3,13 +3,14 @@ data/features
 data/labels
 .DS_Store
 live_trading/live_results/live_log.txt
+live_trading/live_results/live_log.txt
 live_trading/live_results/live_state.json
 live_trading/live_results/live_trades.csv
 live_trading_v2/live_results/live_log.txt
 live_trading_v2/live_results/live_state.json
 live_trading_v2/live_results/live_trades.csv
 live_trading_v2/live_results_v2/live_err.txt
- ive_trading_v2/live_results_v2/live_log.txt
+live_trading_v2/live_results_v2/live_log.txt
 .venv/
 data/.DS_Store
 testing.ipynb
