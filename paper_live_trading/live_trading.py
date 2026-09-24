@@ -264,32 +264,13 @@ def kalshi_delete(endpoint: str) -> dict:
 
 
 def fetch_kalshi_balance() -> float:
-    """
-    FIX: logs the raw API response so we can see exactly what Kalshi returns.
-    Uses shard 0 balance from balance_breakdown when available, since that
-    is where our funds live (exchange_index 0 = $48.15).
-    """
     try:
         data = kalshi_get("/portfolio/balance", auth=True)
         log(f"  RAW BALANCE: {data}")
-
-        # Prefer shard 0 balance from breakdown — that's where funds live
-        breakdown = data.get("balance_breakdown", [])
-        for shard in breakdown:
-            if shard.get("exchange_index") == 0:
-                shard_bal = float(shard.get("balance", 0))
-                log(f"  SHARD 0 balance: ${shard_bal:.4f}")
-                return shard_bal
-
-        # Fallback: top-level balance (in cents)
-        balance_cents = (
-            data.get("balance")
-            or data.get("available_balance")
-            or data.get("cash", {}).get("available")
-            or 0
-        )
+        # Use total balance — auto-routed orders draw from all shards
+        balance_cents = data.get("balance") or 0
         bal = float(balance_cents) / 100.0
-        log(f"  FALLBACK balance: ${bal:.2f}")
+        log(f"  TOTAL balance: ${bal:.2f}")
         return bal
     except Exception as e:
         log(f"WARNING: Could not fetch Kalshi balance: {e}")
@@ -389,7 +370,6 @@ def place_order(
         "price":                      price_str,
         "time_in_force":              "good_till_canceled",
         "self_trade_prevention_type": "taker_at_cross",
-        "exchange_index":             0,
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
