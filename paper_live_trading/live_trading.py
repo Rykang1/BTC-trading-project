@@ -484,7 +484,7 @@ def current_market_window(now: datetime) -> tuple[datetime, datetime]:
     bucket       = (now.minute // 15) * 15
     boundary     = now.replace(minute=bucket, second=0, microsecond=0)
     window_open  = boundary + timedelta(seconds=RUN_DELAY_SECONDS)
-    window_close = boundary + timedelta(minutes=14)
+    window_close = boundary + timedelta(minutes=12)
     return window_open, window_close
 
 
