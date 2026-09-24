@@ -177,10 +177,17 @@ def kelly_contracts(
         net_edge * price / (1 - price) if direction == "buy"
         else net_edge * (1 - price) / price
     )
-    f_used      = min(max(f_star, 0.0) * KELLY_FRACTION, MAX_POSITION_FRACTION)
-    dollars     = min(f_used * portfolio_value, max(available_balance, 0.0))
-    n_contracts = int(dollars / CONTRACT_VALUE)
-    return n_contracts, n_contracts * CONTRACT_VALUE
+    f_used  = min(max(f_star, 0.0) * KELLY_FRACTION, MAX_POSITION_FRACTION)
+    dollars = min(f_used * portfolio_value, max(available_balance, 0.0))
+
+    # BUY YES  costs `price` per contract (your max loss)
+    # SELL YES costs `1 - price` per contract (your max loss if YES wins)
+    cost_per_contract = price if direction == "buy" else (1.0 - price)
+    cost_per_contract = max(cost_per_contract, 0.01)
+
+    n_contracts = int(dollars / cost_per_contract)
+    dollar_allocation = n_contracts * cost_per_contract
+    return n_contracts, dollar_allocation
 
 
 # ── Price data ────────────────────────────────────────────────────────────────
