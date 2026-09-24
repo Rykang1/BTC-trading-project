@@ -622,7 +622,7 @@ def get_signal(
         )
     elif sell_qualifies:
         direction, net_edge, raw_edge, trade_price, dir_key = (
-            "SELL YES", net_sell, raw_sell, max(yes_bid - 0.01, 0.01), "sell"
+            "SELL YES", net_sell, raw_sell, max(yes_bid, 0.01), "sell"
         )
     else:
         return {
