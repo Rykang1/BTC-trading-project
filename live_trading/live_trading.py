@@ -315,7 +315,7 @@ def place_order(
         "side":                       side,
         "count":                      str(n_contracts),
         "price":                      price_str,
-        "time_in_force":              "good_till_canceled",
+        "time_in_force":              "immediate_or_cancel",
         "self_trade_prevention_type": "taker_at_cross",
         "exchange_index":             2,  # crypto markets live on shard 2
     }
@@ -727,7 +727,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             })
             sleep_until_next_minute()
             continue
-        
+
         order_resp = place_order(
             ticker        = signal["ticker"],
             action        = action,
