@@ -51,7 +51,7 @@ RUN_DELAY_SECONDS = 75
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 
@@ -266,88 +266,35 @@ def kalshi_delete(endpoint: str) -> dict:
 def fetch_kalshi_balance() -> float:
     try:
         data = kalshi_get("/portfolio/balance", auth=True)
-        log(f"  RAW BALANCE: {data}")
-        # Use total balance — auto-routed orders draw from all shards
-        balance_cents = data.get("balance") or 0
-        bal = float(balance_cents) / 100.0
-        log(f"  TOTAL balance: ${bal:.2f}")
-        return bal
+        balance_cents = (
+            data.get("balance")
+            or data.get("available_balance")
+            or data.get("cash", {}).get("available")
+            or 0
+        )
+        return float(balance_cents) / 100.0
     except Exception as e:
         log(f"WARNING: Could not fetch Kalshi balance: {e}")
         return 0.0
 
 
-# ── Startup: cancel resting orders ────────────────────────────────────────────
-
-def cancel_all_resting_orders() -> None:
-    """
-    Cancel any resting orders left on the book from a previous session.
-    Prevents balance being silently reserved by orphaned orders.
-    """
+def transfer_to_shard(amount_dollars: float, from_shard: int, to_shard: int) -> bool:
+    amount_cents = int(amount_dollars * 100)
     try:
-        data   = kalshi_get("/portfolio/orders", params={"status": "resting"}, auth=True)
-        orders = data.get("orders", [])
-        if not orders:
-            log("  Reconcile: no resting orders found.")
-            return
-        log(f"  Reconcile: found {len(orders)} resting order(s) — cancelling.")
-        for order in orders:
-            order_id = order.get("order_id", "")
-            ticker   = order.get("ticker", "")
-            try:
-                kalshi_delete(f"/portfolio/orders/{order_id}")
-                log(f"  Reconcile: cancelled {order_id} [{ticker}]")
-            except Exception as e:
-                log(f"  Reconcile: could not cancel {order_id}: {e}")
+        resp = kalshi_post(
+            "/portfolio/intra_exchange_instance_transfer",
+            {
+                "amount":                     amount_cents,
+                "source_exchange_shard":      from_shard,
+                "destination_exchange_shard": to_shard,
+            },
+        )
+        log(f"  Shard transfer: ${amount_dollars:.2f} from shard {from_shard} → shard {to_shard}  resp={resp}")
+        return True
     except Exception as e:
-        log(f"  Reconcile: error fetching resting orders: {e}")
-
-
-# ── Startup: reconcile positions ──────────────────────────────────────────────
-
-def reconcile_positions(state: dict) -> None:
-    """
-    Compare bot's saved open_position against Kalshi's actual positions.
-    Corrects state so a restart never causes double-trading or phantom hold.
-    """
-    try:
-        data      = kalshi_get("/portfolio/positions", auth=True)
-        positions = data.get("market_positions", data.get("positions", []))
-
-        held_tickers = set()
-        for p in positions:
-            count = int(float(p.get("position", p.get("contracts_owned", 0))))
-            if count != 0:
-                held_tickers.add(p.get("ticker", ""))
-
-        saved_pos = state.get("open_position")
-
-        if saved_pos is None and not held_tickers:
-            log("  Reconcile: state and exchange agree — no open position.")
-            return
-
-        if saved_pos is not None and saved_pos["ticker"] in held_tickers:
-            log(f"  Reconcile: confirmed open position [{saved_pos['ticker']}].")
-            return
-
-        if saved_pos is not None and saved_pos["ticker"] not in held_tickers:
-            log(f"  Reconcile: WARNING — phantom position [{saved_pos['ticker']}] cleared.")
-            tg(f"⚠️ <b>Reconcile</b>: phantom position cleared [{saved_pos['ticker']}]. Check Kalshi manually.")
-            state["open_position"] = None
-            real_balance = fetch_kalshi_balance()
-            if real_balance > 0:
-                state["portfolio_value"]   = real_balance
-                state["available_balance"] = real_balance
-            save_state(state)
-            return
-
-        if saved_pos is None and held_tickers:
-            log(f"  Reconcile: WARNING — exchange has {held_tickers} but bot has no state. Pausing.")
-            tg(f"⚠️ <b>Reconcile</b>: exchange has positions {held_tickers} not tracked. Pausing for review.")
-            _trading_active.clear()
-
-    except Exception as e:
-        log(f"  Reconcile: error checking positions: {e}")
+        log(f"  Shard transfer FAILED: {e}")
+        tg(f"⚠️ <b>Shard transfer failed</b>\n{e}")
+        return False
 
 
 # ── Order placement ───────────────────────────────────────────────────────────
@@ -370,6 +317,7 @@ def place_order(
         "price":                      price_str,
         "time_in_force":              "good_till_canceled",
         "self_trade_prevention_type": "taker_at_cross",
+        "exchange_index":             2,  # crypto markets live on shard 2
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
@@ -561,18 +509,36 @@ def run(state: dict, dry_run: bool = False) -> None:
     log(f"Results   : {TRADES_CSV}")
     log(f"{'='*65}")
 
-    # ── Startup reconciliation (LIVE only) ────────────────────────────────────
+    # ── Startup: shard funding check (LIVE only) ──────────────────────────────
     if not dry_run:
-        log("  Startup: cancelling any resting orders from previous session...")
-        cancel_all_resting_orders()
-        log("  Startup: reconciling positions with exchange...")
-        reconcile_positions(state)
         real_balance = fetch_kalshi_balance()
         if real_balance > 0 and state.get("open_position") is None:
             state["portfolio_value"]   = real_balance
             state["available_balance"] = real_balance
             log(f"  Startup: balance synced to ${real_balance:.2f}")
         save_state(state)
+
+        try:
+            balance_data = kalshi_get("/portfolio/balance", auth=True)
+            breakdown = {
+                b["exchange_index"]: float(b["balance"])
+                for b in balance_data.get("balance_breakdown", [])
+            }
+            shard2_balance = breakdown.get(2, 0.0)
+            shard0_balance = breakdown.get(0, 0.0)
+            log(f"  Shard balances: shard0=${shard0_balance:.2f}  shard2=${shard2_balance:.2f}")
+
+            MIN_SHARD2_BALANCE = 50.0
+            if shard2_balance < MIN_SHARD2_BALANCE and shard0_balance > MIN_SHARD2_BALANCE:
+                transfer_amount = min(shard0_balance * 0.80, shard0_balance - 20.0)
+                log(f"  Shard 2 underfunded — transferring ${transfer_amount:.2f} from shard 0")
+                transfer_to_shard(transfer_amount, from_shard=0, to_shard=2)
+                time.sleep(2)
+            elif shard2_balance < MIN_SHARD2_BALANCE:
+                log("  WARNING: shard 2 underfunded and shard 0 cannot top up")
+                tg("⚠️ <b>Shard 2 underfunded</b> — deposit more funds and restart.")
+        except Exception as e:
+            log(f"  Shard balance check failed: {e}")
 
     tg(
         f"🚀 <b>Live trader started [{mode}]</b>\n"

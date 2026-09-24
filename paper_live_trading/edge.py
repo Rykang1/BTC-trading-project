@@ -1,10 +1,10 @@
 """
-paper_test/paper_test_edge.py
+edge.py
 
-Signal generator for the paper trading system (15-minute horizon).
+Signal generator for the live trading system (15-minute horizon).
 Uses a Black-Scholes-adjacent binary option model.
 
-Imported by paper_test_run.py — do not run directly.
+Imported by live_trading.py — do not run directly.
 
 Exposes:
     get_signal(portfolio_value, available_balance) -> dict
@@ -36,8 +36,8 @@ Model:
         the CDF resolves to real probabilities like 3%, 15%, 85%.
 
 Edge logic:
-    BUY YES  if prob_low  - yes_ask - fee ≥ MIN_NET_EDGE_BUY  (5%)
-    SELL YES if yes_bid   - prob_high - fee ≥ MIN_NET_EDGE_SELL (13%)
+    BUY YES  if prob_low  - yes_ask - fee ≥ MIN_NET_EDGE_BUY  (6%)
+    SELL YES if yes_bid   - prob_high - fee ≥ MIN_NET_EDGE_SELL (8%)
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ from scipy.stats import t as student_t
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # ── Credentials ───────────────────────────────────────────────────────────────
 
@@ -77,7 +77,7 @@ KALSHI_BASE_URL = os.getenv(
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -91,17 +91,9 @@ MIN_NET_EDGE_SELL     = 0.08
 
 # ── Model parameters ──────────────────────────────────────────────────────────
 
-# Student-t degrees of freedom. BTC tails are fat; dof=5 is standard.
 T_DOF = 5
-
-# Vol scale: backtest showed model sigma runs ~13% above realized.
-# Fitted on 53,590 train samples (temporal split, no leakage).
 VOL_SCALE = 0.8684
 
-# Vol windows in 15-min bars.
-#   SHORT  =  4 bars ≈  1 hour
-#   MEDIUM = 16 bars ≈  4 hours
-#   LONG   = 48 bars ≈ 12 hours
 VOL_SHORT_BARS    = 4
 VOL_MEDIUM_BARS   = 16
 VOL_LONG_BARS     = 48
@@ -109,35 +101,21 @@ VOL_SHORT_WEIGHT  = 0.50
 VOL_MEDIUM_WEIGHT = 0.30
 VOL_LONG_WEIGHT   = 0.20
 
-# Garman-Klass vol weight.
 GK_WEIGHT = 0.40
 
-# Uncertainty band.
 BAND_WIDTH_VOL_FRAC = 0.05
 MIN_BAND_WIDTH      = 0.05
 
-# Kalshi markets stop trading before BTC is sampled for settlement.
 SETTLEMENT_BUFFER_MINUTES = 1.0
 HORIZON_MINUTES           = 15.0
 TOTAL_MINUTES             = HORIZON_MINUTES + SETTLEMENT_BUFFER_MINUTES  # 16.0
 
 # ── Per-bucket Platt calibration ──────────────────────────────────────────────
-#
-# A single global Platt slope is unstable across data updates because low-vol
-# and high-vol regimes need different corrections. Fitting per bucket fixes this.
-#
-# Bucket edges are sigma_scaled (post-VOL_SCALE, pre-time-scale) quintiles
-# from the train set. assign_vol_bucket() maps a live sigma_scaled to a label.
-#
-# Re-fit by running backtest_v4.py and pasting the FITTED CONSTANTS block.
 
 VOL_BUCKET_LABELS = ["very_low", "low", "medium", "high", "very_high"]
 
-# Interior cut points for sigma_scaled. Values below edge[0] → very_low,
-# above edge[-1] → very_high.
 VOL_BUCKET_EDGES = [0.001267, 0.001608, 0.002021, 0.002736]
 
-# (slope, intercept) per bucket — fitted on train set only.
 PLATT_BY_VOL: dict[str, tuple[float, float]] = {
     "very_low":  (1.0926,  0.0484),
     "low":       (1.1277,  0.0002),
@@ -146,7 +124,6 @@ PLATT_BY_VOL: dict[str, tuple[float, float]] = {
     "very_high": (1.5324,  0.0207),
 }
 
-# Global fallback — used if bucket lookup fails (should never happen in practice).
 PLATT_SLOPE_GLOBAL     = 1.2386
 PLATT_INTERCEPT_GLOBAL = 0.0036
 
@@ -177,16 +154,20 @@ def kelly_contracts(
         net_edge * price / (1 - price) if direction == "buy"
         else net_edge * (1 - price) / price
     )
-    f_used      = min(max(f_star, 0.0) * KELLY_FRACTION, MAX_POSITION_FRACTION)
-    dollars     = min(f_used * portfolio_value, max(available_balance, 0.0))
-    n_contracts = int(dollars / CONTRACT_VALUE)
-    return n_contracts, n_contracts * CONTRACT_VALUE
+    f_used  = min(max(f_star, 0.0) * KELLY_FRACTION, MAX_POSITION_FRACTION)
+    dollars = min(f_used * portfolio_value, max(available_balance, 0.0))
+
+    cost_per_contract = price if direction == "buy" else (1.0 - price)
+    cost_per_contract = max(cost_per_contract, 0.01)
+
+    n_contracts       = int(dollars / cost_per_contract)
+    dollar_allocation = n_contracts * cost_per_contract
+    return n_contracts, dollar_allocation
 
 
 # ── Price data ────────────────────────────────────────────────────────────────
 
 def fetch_yfinance_1m(lookback_days: int = 3) -> pd.DataFrame:
-    """Fetch 1-min BTC-USD bars from Yahoo Finance."""
     df = yf.download(
         "BTC-USD",
         period=f"{lookback_days}d",
@@ -288,11 +269,6 @@ def resample_to_15m(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def estimate_vol_15m(df: pd.DataFrame) -> tuple[float, float]:
-    """
-    Returns (sigma_scaled, sigma_uncertainty) in native 15-minute units.
-    sigma_scaled = sigma_raw * VOL_SCALE.
-    sigma_uncertainty is used for the band width but NOT for bucket assignment.
-    """
     df15 = resample_to_15m(df)
 
     if len(df15) < VOL_LONG_BARS + 1:
@@ -343,10 +319,6 @@ def estimate_vol_15m(df: pd.DataFrame) -> tuple[float, float]:
 # ── Vol bucket assignment ─────────────────────────────────────────────────────
 
 def assign_vol_bucket(sigma_scaled: float) -> str:
-    """
-    Maps sigma_scaled (post-VOL_SCALE, pre-time-scale) to a bucket label.
-    Edges are train-set quintiles — must match VOL_BUCKET_EDGES exactly.
-    """
     for i, edge in enumerate(VOL_BUCKET_EDGES):
         if sigma_scaled < edge:
             return VOL_BUCKET_LABELS[i]
@@ -356,15 +328,6 @@ def assign_vol_bucket(sigma_scaled: float) -> str:
 # ── Calibration ───────────────────────────────────────────────────────────────
 
 def calibrate_prob(raw_prob: float, sigma_scaled: float) -> float:
-    """
-    Platt scaling with per-vol-bucket constants.
-
-    sigma_scaled determines which (slope, intercept) pair to use.
-    All three band probabilities (centre, low, high) use the SAME bucket
-    — determined once from sigma_scaled, not re-evaluated per band value.
-
-    Re-fit constants by running backtest_v4.py.
-    """
     bucket           = assign_vol_bucket(sigma_scaled)
     slope, intercept = PLATT_BY_VOL.get(
         bucket, (PLATT_SLOPE_GLOBAL, PLATT_INTERCEPT_GLOBAL)
@@ -382,14 +345,6 @@ def bs_binary_prob_15m(
     sigma_eff: float,
     sigma_scaled: float,
 ) -> tuple[float, float]:
-    """
-    P(S_T > K) = Student-t CDF(d2), Platt-calibrated per vol bucket.
-
-    sigma_eff    = sigma_scaled * time_scale  (used for d2)
-    sigma_scaled = pre-time-scale sigma       (used for bucket lookup only)
-
-    Returns (calibrated_prob, d2).
-    """
     if sigma_eff <= 0 or S <= 0 or K <= 0:
         return float("nan"), float("nan")
 
@@ -406,12 +361,6 @@ def predict_prob_above(
     strike: float,
     T_minutes: float,
 ) -> tuple[float, float, float]:
-    """
-    Returns (prob_above, prob_low, prob_high).
-
-    sigma_scaled is computed once and used for both pricing and bucket
-    assignment. All three band probabilities share the same bucket.
-    """
     sigma_scaled, sigma_unc = estimate_vol_15m(df)
 
     remaining   = max(T_minutes, 1.0)
@@ -433,7 +382,6 @@ def predict_prob_above(
     sigma_lo    = max(sigma_eff - delta_sigma, 1e-8)
     sigma_hi    = sigma_eff + delta_sigma
 
-    # Band uses same sigma_scaled for bucket — only sigma_eff varies
     prob_lo, _ = bs_binary_prob_15m(origin_price, strike, sigma_lo, sigma_scaled)
     prob_hi, _ = bs_binary_prob_15m(origin_price, strike, sigma_hi, sigma_scaled)
 
@@ -524,10 +472,6 @@ def get_signal(
     portfolio_value: float,
     available_balance: float,
 ) -> dict:
-    """
-    Returns a signal dict. All keys always present.
-    decision: "BUY YES" | "SELL YES" | "PASS"
-    """
     now = datetime.now(timezone.utc)
 
     # 1. Market
