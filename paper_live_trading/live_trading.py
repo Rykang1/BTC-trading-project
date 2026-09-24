@@ -33,8 +33,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-load_dotenv(ROOT / ".env")
-
+load_dotenv(ROOT.parent / ".env")
 from edge import get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
@@ -51,7 +50,7 @@ RUN_DELAY_SECONDS = 75
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 

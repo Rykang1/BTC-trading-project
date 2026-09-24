@@ -64,8 +64,7 @@ from scipy.stats import t as student_t
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-load_dotenv(Path(__file__).resolve().parent / ".env")
-
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 # ── Credentials ───────────────────────────────────────────────────────────────
 
 KALSHI_KEY_ID   = os.environ["KALSHI_API_KEY_ID"]
