@@ -602,12 +602,7 @@ def plot_calibration(df: pd.DataFrame, out_path: str = "backtest_calibration.png
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def main() -> None:
-    # in main(), replace the Tiingo fetch with:
-    df1m = pd.read_parquet("data/raw/btc_1m.parquet")
-    if df1m.index.tz is None:
-        df1m.index = df1m.index.tz_localize("UTC")
-    else:
-        df1m.index = df1m.index.tz_convert("UTC")
+    df1m = fetch_btc_1m(lookback_days=30)
     df15 = resample_to_15m(df1m)
     df   = run_backtest(df1m, df15)
     csv_path = "backtest_results.csv"
