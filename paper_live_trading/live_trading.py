@@ -278,24 +278,6 @@ def fetch_kalshi_balance() -> float:
         return 0.0
 
 
-def transfer_to_shard(amount_dollars: float, from_shard: int, to_shard: int) -> bool:
-    amount_cents = int(amount_dollars * 100)
-    try:
-        resp = kalshi_post(
-            "/portfolio/intra_exchange_instance_transfer",
-            {
-                "amount":                     amount_cents,
-                "source_exchange_shard":      from_shard,
-                "destination_exchange_shard": to_shard,
-            },
-        )
-        log(f"  Shard transfer: ${amount_dollars:.2f} from shard {from_shard} → shard {to_shard}  resp={resp}")
-        return True
-    except Exception as e:
-        log(f"  Shard transfer FAILED: {e}")
-        tg(f"⚠️ <b>Shard transfer failed</b>\n{e}")
-        return False
-
 
 # ── Order placement ───────────────────────────────────────────────────────────
 
@@ -517,29 +499,6 @@ def run(state: dict, dry_run: bool = False) -> None:
             state["available_balance"] = real_balance
             log(f"  Startup: balance synced to ${real_balance:.2f}")
         save_state(state)
-
-        try:
-            balance_data = kalshi_get("/portfolio/balance", auth=True)
-            breakdown = {
-                b["exchange_index"]: float(b["balance"])
-                for b in balance_data.get("balance_breakdown", [])
-            }
-            shard2_balance = breakdown.get(2, 0.0)
-            shard0_balance = breakdown.get(0, 0.0)
-            log(f"  Shard balances: shard0=${shard0_balance:.2f}  shard2=${shard2_balance:.2f}")
-
-            MIN_SHARD2_BALANCE = 50.0
-            if shard2_balance < MIN_SHARD2_BALANCE and shard0_balance > MIN_SHARD2_BALANCE:
-                transfer_amount = min(shard0_balance * 0.80, shard0_balance - 20.0)
-                log(f"  Shard 2 underfunded — transferring ${transfer_amount:.2f} from shard 0")
-                transfer_to_shard(transfer_amount, from_shard=0, to_shard=2)
-                time.sleep(2)
-            elif shard2_balance < MIN_SHARD2_BALANCE:
-                log("  WARNING: shard 2 underfunded and shard 0 cannot top up")
-                tg("⚠️ <b>Shard 2 underfunded</b> — deposit more funds and restart.")
-        except Exception as e:
-            log(f"  Shard balance check failed: {e}")
-
     tg(
         f"🚀 <b>Live trader started [{mode}]</b>\n"
         f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
