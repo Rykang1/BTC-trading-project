@@ -214,6 +214,39 @@ def get_price_data() -> pd.DataFrame:
 
     return df
 
+COINBASE_TICKER_URL  = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+MAX_SPOT_AGE_SECONDS = 10
+
+
+def fetch_spot_price() -> float | None:
+    """Live BTC-USD mid price from Coinbase. Returns None if unavailable or stale."""
+    try:
+        resp = requests.get(COINBASE_TICKER_URL, timeout=5)
+        resp.raise_for_status()
+        d = resp.json()
+
+        bid = float(d.get("bid") or 0)
+        ask = float(d.get("ask") or 0)
+        price = (bid + ask) / 2 if bid > 0 and ask > 0 else float(d.get("price") or 0)
+        if price <= 0:
+            print(f"  SPOT: invalid Coinbase response: {d}")
+            return None
+
+        try:
+            t = parse_time(d.get("time"))
+            if t is not None:
+                age = (datetime.now(timezone.utc) - t).total_seconds()
+                if age > MAX_SPOT_AGE_SECONDS:
+                    print(f"  SPOT: Coinbase price is {age:.0f}s old — treating as stale")
+                    return None
+        except Exception:
+            pass  # timestamp parse issue shouldn't block a valid price
+
+        print(f"  SPOT: Coinbase BTC={price:.2f}  (bid={bid:.2f} ask={ask:.2f})")
+        return price
+    except Exception as e:
+        print(f"  SPOT: Coinbase fetch failed: {e}")
+        return None
 
 # ── Strike extraction ─────────────────────────────────────────────────────────
 
@@ -466,6 +499,46 @@ def get_next_market(now: datetime) -> dict | None:
 
 
 # ── Main signal function ──────────────────────────────────────────────────────
+def _parse_price(dollars_val, cents_val):
+    raw = dollars_val if dollars_val is not None else cents_val
+    if raw is None:
+        return None
+    v = float(raw)
+    if v > 1.0:
+        v /= 100.0
+    if not (0.0 < v < 1.0):
+        return None
+    return v
+
+
+def fetch_quote(ticker: str) -> tuple[float | None, float | None]:
+    """Fresh YES bid/ask for one market."""
+    data = kalshi_get(f"/markets/{ticker}")
+    m    = data.get("market", data)
+    return (
+        _parse_price(m.get("yes_bid_dollars"), m.get("yes_bid")),
+        _parse_price(m.get("yes_ask_dollars"), m.get("yes_ask")),
+    )
+
+
+def quote_problem(yes_bid: float | None, yes_ask: float | None) -> str | None:
+    """Returns a PASS reason if the quote is unusable, else None."""
+    if yes_bid is None or yes_ask is None:
+        return "Missing or invalid YES bid/ask."
+    if yes_bid >= yes_ask:
+        return f"Crossed market: bid={yes_bid:.4f} >= ask={yes_ask:.4f}."
+    if yes_bid < 0.05 or yes_ask > 0.95:
+        return f"Extreme bid/ask: bid={yes_bid:.4f} ask={yes_ask:.4f} — likely stale or illiquid."
+    return None
+
+
+def compute_edges(prob_low: float, prob_high: float,
+                  yes_bid: float, yes_ask: float) -> tuple[float, float, float, float]:
+    """Returns (raw_buy, net_buy, raw_sell, net_sell)."""
+    raw_buy  = prob_low - yes_ask
+    raw_sell = yes_bid  - prob_high
+    return (raw_buy,  raw_buy  - fee_per_contract(yes_ask),
+            raw_sell, raw_sell - fee_per_contract(yes_bid))
 
 def get_signal(
     portfolio_value: float,
@@ -473,19 +546,17 @@ def get_signal(
 ) -> dict:
     now = datetime.now(timezone.utc)
 
-    # 1. Market
+    # 1. Market identity (ticker, strike, close time — these don't change)
     market = get_next_market(now)
     if market is None:
         return {"decision": "PASS", "reason": "No suitable market found.", "now": now}
 
     ticker = market["ticker"]
 
-    # 2. Strike
     strike = extract_strike(market)
     if strike <= 0:
         return {"decision": "PASS", "reason": "Could not determine strike.", "now": now}
 
-    # 3. Timing
     close_time = parse_time(
         market.get("close_time")
         or market.get("expected_expiration_time")
@@ -494,72 +565,52 @@ def get_signal(
     if close_time is None:
         return {"decision": "PASS", "reason": "Invalid market timing.", "now": now}
 
-    settlement_time   = close_time + timedelta(minutes=SETTLEMENT_BUFFER_MINUTES)
-    minutes_to_close  = (close_time - now).total_seconds() / 60
-    minutes_to_settle = (settlement_time - now).total_seconds() / 60
+    # 2. Cheap pre-filter on the listing quote — skip the slow price download
+    #    if the market is obviously dead/extreme
+    pre_bid = _parse_price(market.get("yes_bid_dollars"), market.get("yes_bid"))
+    pre_ask = _parse_price(market.get("yes_ask_dollars"), market.get("yes_ask"))
+    problem = quote_problem(pre_bid, pre_ask)
+    if problem:
+        return {"decision": "PASS", "reason": problem, "now": now,
+                "ticker": ticker, "strike": strike,
+                "model_prob": 0, "prob_low": 0, "prob_high": 0}
 
-    # 4. Bid/ask
-    def _parse_price(dollars_val, cents_val):
-        raw = dollars_val if dollars_val is not None else cents_val
-        if raw is None:
-            return None
-        v = float(raw)
-        if v > 1.0:
-            v /= 100.0
-        if not (0.0 < v < 1.0):
-            return None
-        return v
-
-    yes_bid = _parse_price(market.get("yes_bid_dollars"), market.get("yes_bid"))
-    yes_ask = _parse_price(market.get("yes_ask_dollars"), market.get("yes_ask"))
-
-    print(f"  BID/ASK: yes_bid_dollars={market.get('yes_bid_dollars')!r}  "
-          f"yes_ask_dollars={market.get('yes_ask_dollars')!r}  "
-          f"→ yes_bid={yes_bid}  yes_ask={yes_ask}")
-
-    if yes_bid is None or yes_ask is None:
-        return {"decision": "PASS", "reason": "Missing or invalid YES bid/ask.", "now": now}
-    if yes_bid >= yes_ask:
-        return {"decision": "PASS",
-                "reason": f"Crossed market: bid={yes_bid:.4f} >= ask={yes_ask:.4f}.",
-                "now": now}
-    if yes_bid < 0.05 or yes_ask > 0.95:
-        return {"decision": "PASS",
-                "reason": f"Extreme bid/ask: bid={yes_bid:.4f} ask={yes_ask:.4f} — likely stale or illiquid.",
-                "now": now,
-                "ticker": ticker,
-                "strike": strike,
-                "model_prob": 0,
-                "prob_low": 0,
-                "prob_high": 0}
-
-    # 5. Price data
+    # 3. Price data (slow)
     df           = get_price_data()
     last_bar     = df.index[-1]
     origin_price = float(df["Close"].iloc[-1])
     age_seconds  = (pd.Timestamp.now(tz="UTC") - last_bar).total_seconds()
 
+    # Timing measured after the slow download
+    now               = datetime.now(timezone.utc)
+    settlement_time   = close_time + timedelta(minutes=SETTLEMENT_BUFFER_MINUTES)
+    minutes_to_close  = (close_time - now).total_seconds() / 60
+    minutes_to_settle = (settlement_time - now).total_seconds() / 60
+
     print(f"  PRICE: BTC={origin_price:.2f}  "
-          f"bar_time={last_bar.strftime('%H:%M UTC')}  "
-          f"age={age_seconds:.0f}s")
+          f"bar_time={last_bar.strftime('%H:%M UTC')}  age={age_seconds:.0f}s")
     print(f"  MARKET: ticker={ticker}  strike={strike:.2f}  "
-          f"BTC={origin_price:.2f}  "
           f"T_close={minutes_to_close:.1f}m  T_settle={minutes_to_settle:.1f}m")
 
-    # 6. Model
+    # 4. Model
     model_prob, prob_low, prob_high = predict_prob_above(
         df, origin_price, strike, minutes_to_settle
     )
-
     if math.isnan(model_prob):
         return {"decision": "PASS", "reason": "Model returned NaN.", "now": now}
 
-    # 7. Edge
-    raw_buy  = prob_low  - yes_ask
-    raw_sell = yes_bid   - prob_high
-    net_buy  = raw_buy  - fee_per_contract(yes_ask)
-    net_sell = raw_sell - fee_per_contract(yes_bid)
+    # 5. Fresh quote — fetched LAST so it's as current as possible
+    yes_bid, yes_ask = fetch_quote(ticker)
+    print(f"  QUOTE (fresh): bid={yes_bid}  ask={yes_ask}  "
+          f"(listing was bid={pre_bid} ask={pre_ask})")
+    problem = quote_problem(yes_bid, yes_ask)
+    if problem:
+        return {"decision": "PASS", "reason": problem, "now": now,
+                "ticker": ticker, "strike": strike,
+                "model_prob": model_prob, "prob_low": prob_low, "prob_high": prob_high}
 
+    # 6. Edge
+    raw_buy, net_buy, raw_sell, net_sell = compute_edges(prob_low, prob_high, yes_bid, yes_ask)
     print(f"  EDGE: raw_buy={raw_buy:+.4f}  net_buy={net_buy:+.4f}  "
           f"raw_sell={raw_sell:+.4f}  net_sell={net_sell:+.4f}")
 
@@ -576,10 +627,8 @@ def get_signal(
     else:
         return {
             "decision":     "PASS",
-            "reason":       (f"No edge: buy {net_buy:+.2%} "
-                             f"(need {MIN_NET_EDGE_BUY:.0%}), "
-                             f"sell {net_sell:+.2%} "
-                             f"(need {MIN_NET_EDGE_SELL:.0%})."),
+            "reason":       (f"No edge: buy {net_buy:+.2%} (need {MIN_NET_EDGE_BUY:.0%}), "
+                             f"sell {net_sell:+.2%} (need {MIN_NET_EDGE_SELL:.0%})."),
             "now":          now,
             "ticker":       ticker,
             "strike":       strike,
@@ -594,17 +643,12 @@ def get_signal(
             "net_sell":     net_sell,
         }
 
-    # 8. Kelly sizing
+    # 7. Kelly sizing
     n_contracts, dollar_allocation = kelly_contracts(
         net_edge, trade_price, portfolio_value, available_balance, dir_key
     )
-
     if n_contracts == 0:
-        return {
-            "decision": "PASS",
-            "reason":   "Kelly allocation rounds to 0 contracts.",
-            "now":      now,
-        }
+        return {"decision": "PASS", "reason": "Kelly allocation rounds to 0 contracts.", "now": now}
 
     total_fee = kalshi_taker_fee(n_contracts, trade_price)
 
