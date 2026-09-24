@@ -649,7 +649,8 @@ def run(state: dict, dry_run: bool = False) -> None:
         # V2 response is flat — no {"order": ...} wrapper
         order_id   = order_resp.get("order_id", "unknown")
         fill_count = int(float(order_resp.get("fill_count", n_contracts)))
-        fill_price = float(order_resp.get("average_fill_price") or order_resp.get("price") or trade_price)        actual_allocation = fill_count * CONTRACT_VALUE
+        fill_price = float(order_resp.get("average_fill_price") or order_resp.get("price") or trade_price)        
+        actual_allocation = fill_count * CONTRACT_VALUE
         actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
 
         position = {
