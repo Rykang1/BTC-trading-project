@@ -126,6 +126,23 @@ def poll_telegram_commands() -> None:
             log(f"Telegram poll error: {e}")
         time.sleep(2)
 
+def transfer_to_shard(amount_dollars: float, from_shard: int, to_shard: int) -> bool:
+    amount_cents = int(amount_dollars * 100)
+    try:
+        resp = kalshi_post(
+            "/portfolio/intra_exchange_instance_transfer",
+            {
+                "amount":                    amount_cents,
+                "source_exchange_shard":      from_shard,
+                "destination_exchange_shard": to_shard,
+            },
+        )
+        log(f"  Shard transfer: ${amount_dollars:.2f} from shard {from_shard} → shard {to_shard}  resp={resp}")
+        return True
+    except Exception as e:
+        log(f"  Shard transfer FAILED: {e}")
+        tg(f"⚠️ <b>Shard transfer failed</b>\n{e}")
+        return False
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 
@@ -499,7 +516,7 @@ def sleep_until_next_minute() -> None:
 
 def run(state: dict, dry_run: bool = False) -> None:
     global _state_ref
-    _state_ref = state  # share state with poll_telegram_commands for /status
+    _state_ref = state
 
     mode = "DRY RUN" if dry_run else "LIVE"
     log(f"{'='*65}")
@@ -507,6 +524,42 @@ def run(state: dict, dry_run: bool = False) -> None:
     log(f"Portfolio : ${state['portfolio_value']:,.2f}")
     log(f"Results   : {TRADES_CSV}")
     log(f"{'='*65}")
+
+    # ── Startup (LIVE only) ───────────────────────────────────────────────────
+    if not dry_run:
+        log("  Startup: cancelling any resting orders from previous session...")
+        cancel_all_resting_orders()
+        log("  Startup: reconciling positions with exchange...")
+        reconcile_positions(state)
+        real_balance = fetch_kalshi_balance()
+        if real_balance > 0 and state.get("open_position") is None:
+            state["portfolio_value"]   = real_balance
+            state["available_balance"] = real_balance
+            log(f"  Startup: balance synced to ${real_balance:.2f}")
+        save_state(state)
+
+        # ── Shard funding check ───────────────────────────────────────────────
+        try:
+            balance_data = kalshi_get("/portfolio/balance", auth=True)
+            breakdown = {
+                b["exchange_index"]: float(b["balance"])
+                for b in balance_data.get("balance_breakdown", [])
+            }
+            shard2_balance = breakdown.get(2, 0.0)
+            shard0_balance = breakdown.get(0, 0.0)
+            log(f"  Shard balances: shard0=${shard0_balance:.2f}  shard2=${shard2_balance:.2f}")
+
+            MIN_SHARD2_BALANCE = 50.0
+            if shard2_balance < MIN_SHARD2_BALANCE and shard0_balance > MIN_SHARD2_BALANCE:
+                transfer_amount = min(shard0_balance * 0.80, shard0_balance - 20.0)
+                log(f"  Shard 2 underfunded — transferring ${transfer_amount:.2f} from shard 0")
+                transfer_to_shard(transfer_amount, from_shard=0, to_shard=2)
+                time.sleep(2)
+            elif shard2_balance < MIN_SHARD2_BALANCE:
+                log("  WARNING: shard 2 underfunded and shard 0 cannot top up")
+                tg("⚠️ <b>Shard 2 underfunded</b> — deposit more funds and restart.")
+        except Exception as e:
+            log(f"  Shard balance check failed: {e}")
 
     tg(
         f"🚀 <b>Live trader started [{mode}]</b>\n"
@@ -529,7 +582,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         window_open, window_close = current_market_window(now)
         in_window = window_open <= now < window_close
 
-        # ── A. Always settle open positions — even while paused ───────────────
+        # ── A. Always settle open positions ───────────────────────────────────
         settled_row = settle_position(state, now)
         if settled_row:
             log_row(settled_row)
@@ -557,13 +610,13 @@ def run(state: dict, dry_run: bool = False) -> None:
                 f"{metrics_line}"
             )
 
-        # ── B. Pause check — no new trades while paused ───────────────────────
+        # ── B. Pause check ────────────────────────────────────────────────────
         if not _trading_active.is_set():
             log("  ⏸ Trading paused — waiting for /resume ...")
             _trading_active.wait(timeout=60)
             continue
 
-        # ── C. Outside window — sleep 1 min and retry ─────────────────────────
+        # ── C. Outside window ─────────────────────────────────────────────────
         if not in_window:
             log(f"  Outside window "
                 f"({'opens ' + window_open.strftime('%H:%M UTC') if now < window_open else 'closed'})"
@@ -574,7 +627,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         log(f"\n[{now.strftime('%H:%M:%S UTC')}] "
             f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}")
 
-        # ── D. Skip signal if already holding ────────────────────────────────
+        # ── D. Skip signal if already holding ─────────────────────────────────
         if state["open_position"] is not None:
             pos = state["open_position"]
             log(f"  Holding: {pos['direction']} {pos['n_contracts']} "
@@ -618,10 +671,10 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # ── G. Place real order ───────────────────────────────────────────────
-        direction   = signal["decision"]    # "BUY YES" or "SELL YES"
+        # ── G. Place order ────────────────────────────────────────────────────
+        direction   = signal["decision"]
         n_contracts = signal["n_contracts"]
-        trade_price = signal["trade_price"] # float in [0, 1]
+        trade_price = signal["trade_price"]
         action      = "buy" if direction == "BUY YES" else "sell"
 
         real_balance = fetch_kalshi_balance()
@@ -646,10 +699,9 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # V2 response is flat — no {"order": ...} wrapper
-        order_id   = order_resp.get("order_id", "unknown")
-        fill_count = int(float(order_resp.get("fill_count", n_contracts)))
-        fill_price = float(order_resp.get("average_fill_price") or order_resp.get("price") or trade_price)        
+        order_id          = order_resp.get("order_id", "unknown")
+        fill_count        = int(float(order_resp.get("fill_count", n_contracts)))
+        fill_price        = float(order_resp.get("average_fill_price") or order_resp.get("price") or trade_price)
         actual_allocation = fill_count * CONTRACT_VALUE
         actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
 
