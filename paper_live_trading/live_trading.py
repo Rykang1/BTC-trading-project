@@ -51,7 +51,7 @@ RUN_DELAY_SECONDS = 75
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 
@@ -71,13 +71,12 @@ def tg(message: str) -> None:
 # ── Bot control ───────────────────────────────────────────────────────────────
 
 _trading_active = threading.Event()
-_trading_active.set()  # Start in "active" state
+_trading_active.set()
 _last_update_id = 0
-_state_ref: dict = {}  # shared reference for /status command
+_state_ref: dict = {}
 
 
 def poll_telegram_commands() -> None:
-    """Background thread: poll Telegram for /stop, /resume, /status commands."""
     global _last_update_id
     while True:
         try:
@@ -166,10 +165,10 @@ def log_row(row: dict) -> None:
         writer = csv.DictWriter(f, fieldnames=TRADE_COLUMNS)
         writer.writerow({col: row.get(col, "") for col in TRADE_COLUMNS})
 
+
 # ── Metrics ───────────────────────────────────────────────────────────────────
 
 def compute_metrics() -> dict:
-    """Compute Sharpe ratio and Brier score from closed trades in CSV."""
     pnls, probs, outcomes = [], [], []
     try:
         with open(TRADES_CSV, newline="") as f:
@@ -194,11 +193,11 @@ def compute_metrics() -> dict:
     mean_pnl = sum(pnls) / n
     variance = sum((x - mean_pnl) ** 2 for x in pnls) / (n - 1)
     std_pnl  = variance ** 0.5
-
     sharpe      = (mean_pnl / std_pnl * (n ** 0.5)) if std_pnl > 0 else 0.0
     brier_score = sum((p - o) ** 2 for p, o in zip(probs, outcomes)) / n
 
     return {"n": n, "sharpe": round(sharpe, 4), "brier": round(brier_score, 4)}
+
 
 # ── State ─────────────────────────────────────────────────────────────────────
 
@@ -265,59 +264,132 @@ def kalshi_delete(endpoint: str) -> dict:
 
 
 def fetch_kalshi_balance() -> float:
+    """
+    FIX: logs the raw API response so we can see exactly what Kalshi returns.
+    Uses shard 0 balance from balance_breakdown when available, since that
+    is where our funds live (exchange_index 0 = $48.15).
+    """
     try:
         data = kalshi_get("/portfolio/balance", auth=True)
+        log(f"  RAW BALANCE: {data}")
+
+        # Prefer shard 0 balance from breakdown — that's where funds live
+        breakdown = data.get("balance_breakdown", [])
+        for shard in breakdown:
+            if shard.get("exchange_index") == 0:
+                shard_bal = float(shard.get("balance", 0))
+                log(f"  SHARD 0 balance: ${shard_bal:.4f}")
+                return shard_bal
+
+        # Fallback: top-level balance (in cents)
         balance_cents = (
             data.get("balance")
             or data.get("available_balance")
             or data.get("cash", {}).get("available")
             or 0
         )
-        return float(balance_cents) / 100.0
+        bal = float(balance_cents) / 100.0
+        log(f"  FALLBACK balance: ${bal:.2f}")
+        return bal
     except Exception as e:
         log(f"WARNING: Could not fetch Kalshi balance: {e}")
         return 0.0
+
+
+# ── Startup: cancel resting orders ────────────────────────────────────────────
+
+def cancel_all_resting_orders() -> None:
+    """
+    Cancel any resting orders left on the book from a previous session.
+    Prevents balance being silently reserved by orphaned orders.
+    """
+    try:
+        data   = kalshi_get("/portfolio/orders", params={"status": "resting"}, auth=True)
+        orders = data.get("orders", [])
+        if not orders:
+            log("  Reconcile: no resting orders found.")
+            return
+        log(f"  Reconcile: found {len(orders)} resting order(s) — cancelling.")
+        for order in orders:
+            order_id = order.get("order_id", "")
+            ticker   = order.get("ticker", "")
+            try:
+                kalshi_delete(f"/portfolio/orders/{order_id}")
+                log(f"  Reconcile: cancelled {order_id} [{ticker}]")
+            except Exception as e:
+                log(f"  Reconcile: could not cancel {order_id}: {e}")
+    except Exception as e:
+        log(f"  Reconcile: error fetching resting orders: {e}")
+
+
+# ── Startup: reconcile positions ──────────────────────────────────────────────
+
+def reconcile_positions(state: dict) -> None:
+    """
+    Compare bot's saved open_position against Kalshi's actual positions.
+    Corrects state so a restart never causes double-trading or phantom hold.
+    """
+    try:
+        data      = kalshi_get("/portfolio/positions", auth=True)
+        positions = data.get("market_positions", data.get("positions", []))
+
+        held_tickers = set()
+        for p in positions:
+            count = int(float(p.get("position", p.get("contracts_owned", 0))))
+            if count != 0:
+                held_tickers.add(p.get("ticker", ""))
+
+        saved_pos = state.get("open_position")
+
+        if saved_pos is None and not held_tickers:
+            log("  Reconcile: state and exchange agree — no open position.")
+            return
+
+        if saved_pos is not None and saved_pos["ticker"] in held_tickers:
+            log(f"  Reconcile: confirmed open position [{saved_pos['ticker']}].")
+            return
+
+        if saved_pos is not None and saved_pos["ticker"] not in held_tickers:
+            log(f"  Reconcile: WARNING — phantom position [{saved_pos['ticker']}] cleared.")
+            tg(f"⚠️ <b>Reconcile</b>: phantom position cleared [{saved_pos['ticker']}]. Check Kalshi manually.")
+            state["open_position"] = None
+            real_balance = fetch_kalshi_balance()
+            if real_balance > 0:
+                state["portfolio_value"]   = real_balance
+                state["available_balance"] = real_balance
+            save_state(state)
+            return
+
+        if saved_pos is None and held_tickers:
+            log(f"  Reconcile: WARNING — exchange has {held_tickers} but bot has no state. Pausing.")
+            tg(f"⚠️ <b>Reconcile</b>: exchange has positions {held_tickers} not tracked. Pausing for review.")
+            _trading_active.clear()
+
+    except Exception as e:
+        log(f"  Reconcile: error checking positions: {e}")
 
 
 # ── Order placement ───────────────────────────────────────────────────────────
 
 def place_order(
     ticker: str,
-    action: str,         # "buy" or "sell"
+    action: str,
     n_contracts: int,
     price_dollars: float,
     dry_run: bool = False,
 ) -> dict | None:
-    """
-    Place a limit order via Kalshi V2 API.
-    POST /portfolio/events/orders
-
-    BUY YES  → side="bid", price = yes_ask
-    SELL YES → side="ask", price = yes_bid
-
-    V2 confirmed field spec (docs.kalshi.com, verified 2026-09-22):
-        ticker                     : market ticker string
-        client_order_id            : UUID string  (required — idempotency key)
-        side                       : "bid" | "ask"
-        count                      : string integer e.g. "21"
-        price                      : decimal dollar string e.g. "0.4700"
-        time_in_force              : "good_till_canceled"
-        self_trade_prevention_type : "taker_at_cross"
-
-    V2 response is FLAT — no {"order": ...} wrapper.
-    Key response fields: order_id, fill_count, remaining_count, price
-    """
     side      = "bid" if action == "buy" else "ask"
     price_str = f"{price_dollars:.4f}"
 
     body = {
-        "ticker":                         ticker,
-        "client_order_id":                str(uuid.uuid4()),
-        "side":                           side,
-        "count":                          str(n_contracts),
-        "price":                          price_str,
-        "time_in_force": "fill_or_kill",        "self_trade_prevention_type":     "taker_at_cross",
-        "subaccount_number":              0,
+        "ticker":                     ticker,
+        "client_order_id":            str(uuid.uuid4()),
+        "side":                       side,
+        "count":                      str(n_contracts),
+        "price":                      price_str,
+        "time_in_force":              "good_till_canceled",
+        "self_trade_prevention_type": "taker_at_cross",
+        "exchange_index":             0,
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
@@ -335,7 +407,6 @@ def place_order(
     try:
         resp = kalshi_post("/portfolio/events/orders", body)
 
-        # V2 response is flat — extract directly
         order_id   = resp.get("order_id", "unknown")
         fill_count = int(float(resp.get("fill_count", 0)))
         remaining  = int(float(resp.get("remaining_count", n_contracts)))
@@ -346,11 +417,17 @@ def place_order(
             f"fill_price={fill_price}")
 
         if fill_count == 0:
-            # Order resting in book — cancel it immediately
-            log("  WARNING: zero contracts filled — cancelling resting order")
+            log("  WARNING: zero contracts filled — waiting 2s then cancelling")
+            time.sleep(2)
             try:
-                kalshi_delete(f"/portfolio/events/orders/{order_id}")
+                kalshi_delete(f"/portfolio/orders/{order_id}")
                 log(f"  Resting order {order_id} cancelled")
+            except requests.HTTPError as ce:
+                status = ce.response.status_code
+                if status in (404, 410):
+                    log(f"  Order {order_id} already gone ({status}) — no action needed")
+                else:
+                    log(f"  Could not cancel resting order: {ce}")
             except Exception as ce:
                 log(f"  Could not cancel resting order: {ce}")
             return None
@@ -426,7 +503,6 @@ def settle_position(state: dict, now: datetime) -> dict | None:
     net_pnl          = gross_pnl - total_fee
     portfolio_before = state["portfolio_value"]
 
-    # Sync with real Kalshi balance
     real_balance    = fetch_kalshi_balance()
     portfolio_after = real_balance if real_balance > 0 else portfolio_before + net_pnl
 
@@ -442,11 +518,9 @@ def settle_position(state: dict, now: datetime) -> dict | None:
 
     metrics = compute_metrics()
     if metrics.get("n", 0) >= 2:
-        log(
-            f"  📊 Metrics (n={metrics['n']}): "
-            f"Sharpe={metrics['sharpe']:+.3f}  "
-            f"Brier={metrics['brier']:.4f}"
-        )
+        log(f"  📊 Metrics (n={metrics['n']}): "
+            f"Sharpe={metrics['sharpe']:+.3f}  Brier={metrics['brier']:.4f}")
+
     return {
         "trade_id":          pos["trade_id"],
         "entered_at":        pos["entered_at"],
@@ -480,10 +554,10 @@ def settle_position(state: dict, now: datetime) -> dict | None:
 # ── Scheduling ────────────────────────────────────────────────────────────────
 
 def current_market_window(now: datetime) -> tuple[datetime, datetime]:
-    bucket      = (now.minute // 15) * 15
-    boundary    = now.replace(minute=bucket, second=0, microsecond=0)
-    window_open = boundary + timedelta(seconds=RUN_DELAY_SECONDS)
-    window_close= boundary + timedelta(minutes=14)
+    bucket       = (now.minute // 15) * 15
+    boundary     = now.replace(minute=bucket, second=0, microsecond=0)
+    window_open  = boundary + timedelta(seconds=RUN_DELAY_SECONDS)
+    window_close = boundary + timedelta(minutes=14)
     return window_open, window_close
 
 
@@ -498,7 +572,7 @@ def sleep_until_next_minute() -> None:
 
 def run(state: dict, dry_run: bool = False) -> None:
     global _state_ref
-    _state_ref = state  # share state with poll_telegram_commands for /status
+    _state_ref = state
 
     mode = "DRY RUN" if dry_run else "LIVE"
     log(f"{'='*65}")
@@ -506,6 +580,19 @@ def run(state: dict, dry_run: bool = False) -> None:
     log(f"Portfolio : ${state['portfolio_value']:,.2f}")
     log(f"Results   : {TRADES_CSV}")
     log(f"{'='*65}")
+
+    # ── Startup reconciliation (LIVE only) ────────────────────────────────────
+    if not dry_run:
+        log("  Startup: cancelling any resting orders from previous session...")
+        cancel_all_resting_orders()
+        log("  Startup: reconciling positions with exchange...")
+        reconcile_positions(state)
+        real_balance = fetch_kalshi_balance()
+        if real_balance > 0 and state.get("open_position") is None:
+            state["portfolio_value"]   = real_balance
+            state["available_balance"] = real_balance
+            log(f"  Startup: balance synced to ${real_balance:.2f}")
+        save_state(state)
 
     tg(
         f"🚀 <b>Live trader started [{mode}]</b>\n"
@@ -528,7 +615,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         window_open, window_close = current_market_window(now)
         in_window = window_open <= now < window_close
 
-        # ── A. Always settle open positions — even while paused ───────────────
+        # ── A. Always settle open positions ───────────────────────────────────
         settled_row = settle_position(state, now)
         if settled_row:
             log_row(settled_row)
@@ -556,13 +643,13 @@ def run(state: dict, dry_run: bool = False) -> None:
                 f"{metrics_line}"
             )
 
-        # ── B. Pause check — no new trades while paused ───────────────────────
+        # ── B. Pause check ────────────────────────────────────────────────────
         if not _trading_active.is_set():
             log("  ⏸ Trading paused — waiting for /resume ...")
             _trading_active.wait(timeout=60)
             continue
 
-        # ── C. Outside window — sleep 1 min and retry ─────────────────────────
+        # ── C. Outside window ─────────────────────────────────────────────────
         if not in_window:
             log(f"  Outside window "
                 f"({'opens ' + window_open.strftime('%H:%M UTC') if now < window_open else 'closed'})"
@@ -573,7 +660,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         log(f"\n[{now.strftime('%H:%M:%S UTC')}] "
             f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}")
 
-        # ── D. Skip signal if already holding ────────────────────────────────
+        # ── D. Skip signal if already holding ─────────────────────────────────
         if state["open_position"] is not None:
             pos = state["open_position"]
             log(f"  Holding: {pos['direction']} {pos['n_contracts']} "
@@ -617,10 +704,10 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # ── G. Place real order ───────────────────────────────────────────────
-        direction   = signal["decision"]    # "BUY YES" or "SELL YES"
+        # ── G. Place order ────────────────────────────────────────────────────
+        direction   = signal["decision"]
         n_contracts = signal["n_contracts"]
-        trade_price = signal["trade_price"] # float in [0, 1]
+        trade_price = signal["trade_price"]
         action      = "buy" if direction == "BUY YES" else "sell"
 
         real_balance = fetch_kalshi_balance()
@@ -645,10 +732,9 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # V2 response is flat — no {"order": ...} wrapper
-        order_id   = order_resp.get("order_id", "unknown")
-        fill_count = int(float(order_resp.get("fill_count", n_contracts)))
-        fill_price = float(order_resp.get("average_fill_price") or order_resp.get("price") or price_dollars)
+        order_id          = order_resp.get("order_id", "unknown")
+        fill_count        = int(float(order_resp.get("fill_count", n_contracts)))
+        fill_price        = float(order_resp.get("average_fill_price") or order_resp.get("price") or trade_price)
         actual_allocation = fill_count * CONTRACT_VALUE
         actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
 
