@@ -344,19 +344,32 @@ def place_order(
             f"fill_price={fill_price}")
 
         if fill_count == 0:
-            log("  WARNING: zero contracts filled — waiting 2s then cancelling")
+            log("  No immediate fill — checking order status in 2s")
             time.sleep(2)
             try:
-                kalshi_delete(f"/portfolio/orders/{order_id}")
-                log(f"  Resting order {order_id} cancelled")
+                od = kalshi_get(f"/portfolio/orders/{order_id}",
+                                params={"exchange_index": 2}, auth=True)
+                od = od.get("order", od)
+                fill_count = int(float(od.get("fill_count") or od.get("fill_count_fp") or 0))
+                log(f"  Order status: {od.get('status')}  filled={fill_count}/{n_contracts}")
+            except Exception as e:
+                log(f"  Could not fetch order status: {e}")
+
+            # Cancel any unfilled remainder on shard 2
+            try:
+                kalshi_delete(f"/portfolio/orders/{order_id}?exchange_index=2")
+                log(f"  Cancelled remainder of {order_id}")
             except requests.HTTPError as ce:
-                status = ce.response.status_code
-                if status in (404, 410):
-                    log(f"  Order {order_id} already gone ({status}) — no action needed")
+                if ce.response.status_code in (404, 410):
+                    log(f"  Order {order_id} already closed ({ce.response.status_code})")
                 else:
-                    log(f"  Could not cancel resting order: {ce}")
+                    log(f"  Could not cancel: {ce}")
             except Exception as ce:
-                log(f"  Could not cancel resting order: {ce}")
+                log(f"  Could not cancel: {ce}")
+
+            if fill_count > 0:
+                resp["fill_count"] = fill_count
+                return resp
             return None
 
         return resp
