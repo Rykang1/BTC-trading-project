@@ -345,36 +345,7 @@ def place_order(
             f"fill_price={fill_price}")
 
         if fill_count == 0:
-            log("  No immediate fill — checking order status in 2s")
-            time.sleep(2)
-            try:
-                od = kalshi_get(f"/portfolio/orders/{order_id}",
-                                params={"exchange_index": 2}, auth=True)
-                od = od.get("order", od)
-                fill_count = int(float(od.get("fill_count") or od.get("fill_count_fp") or 0))
-                log(f"  Order status: {od.get('status')}  filled={fill_count}/{n_contracts}")
-            except Exception as e:
-                log(f"  Could not fetch order status: {e}")
-
-            # Cancel any unfilled remainder on shard 2
-            # Cancel any unfilled remainder on shard 2 (V2 endpoint)
-            try:
-                kalshi_delete(
-                    f"/portfolio/events/orders/{order_id}"
-                    f"?exchange_index=2&market_ticker={ticker}"
-                )
-                log(f"  Cancelled remainder of {order_id}")
-            except requests.HTTPError as ce:
-                log(f"  CANCEL FAILED: {ce.response.status_code} {ce.response.text}")
-                tg(f"⚠️ <b>Cancel failed</b> — check Kalshi for resting order\n"
-                   f"{ticker}  {order_id}\n{ce.response.status_code}: {ce.response.text[:150]}")
-            except Exception as ce:
-                log(f"  CANCEL FAILED: {ce}")
-                tg(f"⚠️ <b>Cancel failed</b> — check Kalshi for resting order\n{ticker}  {order_id}")
-
-            if fill_count > 0:
-                resp["fill_count"] = fill_count
-                return resp
+            log("  IOC order returned zero fill — order is dead, no cancel needed.")
             return None
 
         return resp
@@ -682,51 +653,57 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
         # ── Recheck quote right before sending ───────────────────────────────
-        try:
-            fresh_bid, fresh_ask = fetch_quote(signal["ticker"])
-        except Exception as e:
-            log(f"  RECHECK: quote fetch failed ({e}) — skipping trade")
-            sleep_until_next_minute()
-            continue
+        # ── Recheck quote only if signal is stale ─────────────────────────────
+        signal_age = (datetime.now(timezone.utc) - signal["now"]).total_seconds()
+        if signal_age > 5:
+            try:
+                fresh_bid, fresh_ask = fetch_quote(signal["ticker"])
+            except Exception as e:
+                log(f"  RECHECK: quote fetch failed ({e}) — skipping trade")
+                sleep_until_next_minute()
+                continue
 
-        problem = quote_problem(fresh_bid, fresh_ask)
-        if problem:
-            log(f"  RECHECK: {problem} — skipping trade")
-            sleep_until_next_minute()
-            continue
+            problem = quote_problem(fresh_bid, fresh_ask)
+            if problem:
+                log(f"  RECHECK: {problem} — skipping trade")
+                sleep_until_next_minute()
+                continue
 
-        _, fresh_buy, _, fresh_sell = compute_edges(
-            signal["prob_low"], signal["prob_high"], fresh_bid, fresh_ask
-        )
-        if direction == "BUY YES":
-            fresh_edge  = fresh_buy
-            still_ok    = fresh_buy >= MIN_NET_EDGE_BUY
-            trade_price = min(fresh_ask + 0.03, 0.99)
+            _, fresh_buy, _, fresh_sell = compute_edges(
+                signal["prob_low"], signal["prob_high"], fresh_bid, fresh_ask
+            )
+            if direction == "BUY YES":
+                fresh_edge  = fresh_buy
+                still_ok    = fresh_buy >= MIN_NET_EDGE_BUY
+                trade_price = min(fresh_ask + 0.03, 0.99)
+            else:
+                fresh_edge  = fresh_sell
+                still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
+                trade_price = max(fresh_bid - 0.03, 0.01)
+
+            log(f"  RECHECK: signal_age={signal_age:.1f}s  "
+                f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
+                f"edge {signal['net_edge']:+.2%} → {fresh_edge:+.2%}")
+
+            if not still_ok:
+                log("  RECHECK: edge gone — skipping trade")
+                log_row({
+                    "trade_id":         f"PASS-{now.strftime('%Y%m%d%H%M')}",
+                    "entered_at":       now.isoformat(),
+                    "direction":        "PASS",
+                    "ticker":           signal["ticker"],
+                    "strike":           signal["strike"],
+                    "model_prob":       round(signal["model_prob"], 4),
+                    "prob_low":         round(signal["prob_low"], 4),
+                    "prob_high":        round(signal["prob_high"], 4),
+                    "pass_reason":      f"Edge vanished on recheck ({signal['net_edge']:+.2%} → {fresh_edge:+.2%})",
+                    "portfolio_before": round(state["portfolio_value"], 2),
+                    "portfolio_after":  round(state["portfolio_value"], 2),
+                })
+                sleep_until_next_minute()
+                continue
         else:
-            fresh_edge  = fresh_sell
-            still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
-            trade_price = max(fresh_bid - 0.03, 0.01)
-
-        log(f"  RECHECK: bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
-            f"edge {signal['net_edge']:+.2%} → {fresh_edge:+.2%}")
-
-        if not still_ok:
-            log("  RECHECK: edge gone — skipping trade")
-            log_row({
-                "trade_id":         f"PASS-{now.strftime('%Y%m%d%H%M')}",
-                "entered_at":       now.isoformat(),
-                "direction":        "PASS",
-                "ticker":           signal["ticker"],
-                "strike":           signal["strike"],
-                "model_prob":       round(signal["model_prob"], 4),
-                "prob_low":         round(signal["prob_low"], 4),
-                "prob_high":        round(signal["prob_high"], 4),
-                "pass_reason":      f"Edge vanished on recheck ({signal['net_edge']:+.2%} → {fresh_edge:+.2%})",
-                "portfolio_before": round(state["portfolio_value"], 2),
-                "portfolio_after":  round(state["portfolio_value"], 2),
-            })
-            sleep_until_next_minute()
-            continue
+            log(f"  RECHECK: skipped (signal age={signal_age:.1f}s — still fresh)")
 
         order_resp = place_order(
             ticker        = signal["ticker"],

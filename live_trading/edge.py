@@ -166,6 +166,8 @@ def kelly_contracts(
 
 # ── Price data ────────────────────────────────────────────────────────────────
 
+_price_cache: dict = {"df": None, "fetched_at": None}
+CACHE_MAX_AGE_SECONDS = 50
 def fetch_yfinance_1m(lookback_days: int = 3) -> pd.DataFrame:
     df = yf.download(
         "BTC-USD",
@@ -201,10 +203,21 @@ def fetch_yfinance_1m(lookback_days: int = 3) -> pd.DataFrame:
 
 
 def get_price_data() -> pd.DataFrame:
+    global _price_cache
+    now_utc = pd.Timestamp.now(tz="UTC")
+
+    if (
+        _price_cache["df"] is not None
+        and _price_cache["fetched_at"] is not None
+        and (now_utc - _price_cache["fetched_at"]).total_seconds() < CACHE_MAX_AGE_SECONDS
+    ):
+        print(f"  YFINANCE: using cached data  "
+              f"(age={(now_utc - _price_cache['fetched_at']).total_seconds():.0f}s)")
+        return _price_cache["df"]
+
     df = fetch_yfinance_1m()
 
     last_fresh_time = df.index[-1]
-    now_utc         = pd.Timestamp.now(tz="UTC")
     age_minutes     = (now_utc - last_fresh_time).total_seconds() / 60
     if age_minutes > 5:
         raise RuntimeError(
@@ -212,6 +225,8 @@ def get_price_data() -> pd.DataFrame:
             f"{age_minutes:.1f} min old (bar timestamp: {last_fresh_time})."
         )
 
+    _price_cache["df"]         = df
+    _price_cache["fetched_at"] = now_utc
     return df
 
 COINBASE_TICKER_URL  = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
@@ -618,11 +633,11 @@ def get_signal(
     sell_qualifies = net_sell >= MIN_NET_EDGE_SELL
     if buy_qualifies and (not sell_qualifies or net_buy >= net_sell):
         direction, net_edge, raw_edge, trade_price, dir_key = (
-            "BUY YES", net_buy, raw_buy, min(yes_ask + 0.01, 0.99), "buy"
+            "BUY YES", net_buy, raw_buy, min(yes_ask + 0.03, 0.99), "buy"
         )
     elif sell_qualifies:
         direction, net_edge, raw_edge, trade_price, dir_key = (
-            "SELL YES", net_sell, raw_sell, max(yes_bid, 0.01), "sell"
+            "SELL YES", net_sell, raw_sell, max(yes_bid - 0.03, 0.01), "sell"
         )
     else:
         return {
