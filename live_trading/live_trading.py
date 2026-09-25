@@ -701,11 +701,11 @@ def run(state: dict, dry_run: bool = False) -> None:
         if direction == "BUY YES":
             fresh_edge  = fresh_buy
             still_ok    = fresh_buy >= MIN_NET_EDGE_BUY
-            trade_price = min(fresh_ask + 0.01, 0.99)
+            trade_price = min(fresh_ask + 0.03, 0.99)
         else:
             fresh_edge  = fresh_sell
             still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
-            trade_price = max(fresh_bid - 0.01, 0.01)
+            trade_price = max(fresh_bid - 0.03, 0.01)
 
         log(f"  RECHECK: bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
             f"edge {signal['net_edge']:+.2%} → {fresh_edge:+.2%}")
