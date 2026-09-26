@@ -204,17 +204,21 @@ def compute_metrics() -> dict:
 def load_state() -> dict:
     if STATE_FILE.exists():
         with open(STATE_FILE) as f:
-            return json.load(f)
+            state = json.load(f)
+        if "last_sell_loss_at" not in state:
+            state["last_sell_loss_at"] = None
+        return state
     balance = fetch_kalshi_balance()
     log(f"First run — fetched Kalshi balance: ${balance:.2f}")
     return {
-        "portfolio_value":   balance,
-        "available_balance": balance,
-        "trade_count":       0,
-        "win_count":         0,
-        "loss_count":        0,
-        "total_pnl":         0.0,
-        "open_position":     None,
+        "portfolio_value":    balance,
+        "available_balance":  balance,
+        "trade_count":        0,
+        "win_count":          0,
+        "loss_count":         0,
+        "total_pnl":          0.0,
+        "open_position":      None,
+        "last_sell_loss_at":  None,
     }
 
 

@@ -84,8 +84,9 @@ KALSHI_SERIES         = "KXBTC15M"
 CONTRACT_VALUE        = 1.00
 HTTP_TIMEOUT          = 20
 KELLY_FRACTION        = 0.5
-MAX_POSITION_FRACTION = 0.10
-MIN_NET_EDGE_BUY      = 0.06
+MAX_POSITION_FRACTION_BUY = 0.10
+MAX_POSITION_FRACTION_SELL = 0.05
+MIN_NET_EDGE_BUY      = 0.05
 MIN_NET_EDGE_SELL     = 0.08
 
 # ── Model parameters ──────────────────────────────────────────────────────────
@@ -153,7 +154,8 @@ def kelly_contracts(
         net_edge * price / (1 - price) if direction == "buy"
         else net_edge * (1 - price) / price
     )
-    f_used  = min(max(f_star, 0.0) * KELLY_FRACTION, MAX_POSITION_FRACTION)
+    max_fraction = MAX_POSITION_FRACTION_BUY if direction == "buy" else MAX_POSITION_FRACTION_SELL
+    f_used  = min(max(f_star, 0.0) * KELLY_FRACTION, max_fraction)
     dollars = min(f_used * portfolio_value, max(available_balance, 0.0))
 
     cost_per_contract = price if direction == "buy" else (1.0 - price)
@@ -636,6 +638,23 @@ def get_signal(
             "BUY YES", net_buy, raw_buy, min(yes_ask + 0.03, 0.99), "buy"
         )
     elif sell_qualifies:
+        if yes_bid < 0.10:
+            return {
+                "decision":     "PASS",
+                "reason":       f"SELL YES skipped: bid {yes_bid:.4f} below minimum 0.20.",
+                "now":          now,
+                "ticker":       ticker,
+                "strike":       strike,
+                "model_prob":   model_prob,
+                "prob_low":     prob_low,
+                "prob_high":    prob_high,
+                "yes_bid":      yes_bid,
+                "yes_ask":      yes_ask,
+                "close_time":   close_time,
+                "origin_price": origin_price,
+                "net_buy":      net_buy,
+                "net_sell":     net_sell,
+            }
         direction, net_edge, raw_edge, trade_price, dir_key = (
             "SELL YES", net_sell, raw_sell, max(yes_bid - 0.03, 0.01), "sell"
         )
