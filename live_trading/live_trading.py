@@ -307,13 +307,14 @@ def place_order(
     dry_run: bool = False,
 ) -> dict | None:
     side      = "bid" if action == "buy" else "ask"
-    price_str = f"{price_dollars:.4f}"
+    price_cents = round(price_dollars * 100)
+    price_str = str(price_cents)
 
     body = {
         "ticker":                     ticker,
         "client_order_id":            str(uuid.uuid4()),
         "side":                       side,
-        "count":                      str(n_contracts),
+        "count":                      str(int(n_contracts)),
         "price":                      price_str,
         "time_in_force":              "immediate_or_cancel",
         "self_trade_prevention_type": "taker_at_cross",
@@ -326,10 +327,10 @@ def place_order(
     if dry_run:
         log("  DRY RUN — order not submitted")
         return {
-            "order_id":        "DRY-RUN",
-            "fill_count":      n_contracts,
-            "remaining_count": 0,
-            "price":           price_str,
+            "order_id":           "DRY-RUN",
+            "fill_count":         int(n_contracts),
+            "remaining_count":    0,
+            "average_fill_price": price_dollars,  # keep in dollar format
         }
 
     try:
@@ -679,7 +680,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             else:
                 fresh_edge  = fresh_sell
                 still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
-                trade_price = max(fresh_bid * 0.02, 0.01)
+                trade_price = max(fresh_bid - 0.02, 0.01)
 
             log(f"  RECHECK: signal_age={signal_age:.1f}s  "
                 f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
@@ -720,10 +721,14 @@ def run(state: dict, dry_run: bool = False) -> None:
 
         order_id          = order_resp.get("order_id", "unknown")
         fill_count        = int(float(order_resp.get("fill_count", n_contracts)))
-        fill_price        = float(order_resp.get("average_fill_price") or order_resp.get("price") or trade_price)
-        actual_allocation = fill_count * CONTRACT_VALUE
+        raw_fill = order_resp.get("average_fill_price") or order_resp.get("price") or trade_price
+        fill_price = float(raw_fill)
+        if fill_price > 1.0:
+            fill_price /= 100.0
+            actual_allocation = fill_count * fill_price
+        else:
+            actual_allocation = fill_count * (1.0 - fill_price)        
         actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
-
         position = {
             "trade_id":          f"T{trade_id_counter:04d}",
             "entered_at":        now.isoformat(),
