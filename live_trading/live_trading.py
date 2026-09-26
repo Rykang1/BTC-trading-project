@@ -204,21 +204,17 @@ def compute_metrics() -> dict:
 def load_state() -> dict:
     if STATE_FILE.exists():
         with open(STATE_FILE) as f:
-            state = json.load(f)
-        if "last_sell_loss_at" not in state:
-            state["last_sell_loss_at"] = None
-        return state
+            return json.load(f)
     balance = fetch_kalshi_balance()
     log(f"First run — fetched Kalshi balance: ${balance:.2f}")
     return {
-        "portfolio_value":    balance,
-        "available_balance":  balance,
-        "trade_count":        0,
-        "win_count":          0,
-        "loss_count":         0,
-        "total_pnl":          0.0,
-        "open_position":      None,
-        "last_sell_loss_at":  None,
+        "portfolio_value":   balance,
+        "available_balance": balance,
+        "trade_count":       0,
+        "win_count":         0,
+        "loss_count":        0,
+        "total_pnl":         0.0,
+        "open_position":     None,
     }
 
 
@@ -679,11 +675,11 @@ def run(state: dict, dry_run: bool = False) -> None:
             if direction == "BUY YES":
                 fresh_edge  = fresh_buy
                 still_ok    = fresh_buy >= MIN_NET_EDGE_BUY
-                trade_price = min(fresh_ask + 0.03, 0.99)
+                trade_price = min(fresh_ask + 0.02, 0.99)
             else:
                 fresh_edge  = fresh_sell
                 still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
-                trade_price = max(fresh_bid - 0.03, 0.01)
+                trade_price = max(fresh_bid * 0.02, 0.01)
 
             log(f"  RECHECK: signal_age={signal_age:.1f}s  "
                 f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "

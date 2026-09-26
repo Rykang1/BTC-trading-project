@@ -638,10 +638,28 @@ def get_signal(
             "BUY YES", net_buy, raw_buy, min(yes_ask + 0.03, 0.99), "buy"
         )
     elif sell_qualifies:
-        if yes_bid < 0.10:
+        spread = yes_ask - yes_bid
+        if yes_bid < 0.08:
             return {
                 "decision":     "PASS",
-                "reason":       f"SELL YES skipped: bid {yes_bid:.4f} below minimum 0.20.",
+                "reason":       f"SELL YES skipped: bid {yes_bid:.4f} below floor.",
+                "now":          now,
+                "ticker":       ticker,
+                "strike":       strike,
+                "model_prob":   model_prob,
+                "prob_low":     prob_low,
+                "prob_high":    prob_high,
+                "yes_bid":      yes_bid,
+                "yes_ask":      yes_ask,
+                "close_time":   close_time,
+                "origin_price": origin_price,
+                "net_buy":      net_buy,
+                "net_sell":     net_sell,
+            }
+        if spread > 0.10:
+            return {
+                "decision":     "PASS",
+                "reason":       f"SELL YES skipped: spread {spread:.4f} too wide.",
                 "now":          now,
                 "ticker":       ticker,
                 "strike":       strike,
@@ -656,7 +674,7 @@ def get_signal(
                 "net_sell":     net_sell,
             }
         direction, net_edge, raw_edge, trade_price, dir_key = (
-            "SELL YES", net_sell, raw_sell, max(yes_bid - 0.03, 0.01), "sell"
+            "SELL YES", net_sell, raw_sell, max(yes_bid * 0.90, 0.01), "sell"
         )
     else:
         return {
