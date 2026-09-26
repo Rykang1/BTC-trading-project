@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT.parent / ".env")
 from edge import (get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL,
                   fetch_quote, quote_problem, compute_edges,
+                  kelly_contracts, kalshi_taker_fee,
                   MIN_NET_EDGE_BUY, MIN_NET_EDGE_SELL)
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
@@ -307,9 +308,7 @@ def place_order(
     dry_run: bool = False,
 ) -> dict | None:
     side      = "bid" if action == "buy" else "ask"
-    price_cents = round(price_dollars * 100)
-    price_str = str(price_cents)
-
+    price_str = f"{price_dollars:.2f}"
     body = {
         "ticker":                     ticker,
         "client_order_id":            str(uuid.uuid4()),
@@ -676,15 +675,30 @@ def run(state: dict, dry_run: bool = False) -> None:
             if direction == "BUY YES":
                 fresh_edge  = fresh_buy
                 still_ok    = fresh_buy >= MIN_NET_EDGE_BUY
-                trade_price = min(fresh_ask + 0.02, 0.99)
+                trade_price = min(fresh_ask + 0.01, 0.99)
             else:
                 fresh_edge  = fresh_sell
                 still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
-                trade_price = max(fresh_bid - 0.02, 0.01)
+                trade_price = fresh_bid
 
-            log(f"  RECHECK: signal_age={signal_age:.1f}s  "
-                f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
-                f"edge {signal['net_edge']:+.2%} → {fresh_edge:+.2%}")
+            if still_ok:
+                n_contracts, dollar_allocation = kelly_contracts(
+                    fresh_edge, trade_price,
+                    state["portfolio_value"], state["available_balance"],
+                    "buy" if direction == "BUY YES" else "sell",
+                )
+                if n_contracts == 0:
+                    log("  RECHECK: Kelly rounds to 0 after reprice — skipping")
+                    sleep_until_next_minute()
+                    continue
+                signal["n_contracts"]       = n_contracts
+                signal["dollar_allocation"] = dollar_allocation
+                signal["total_fee"]         = kalshi_taker_fee(n_contracts, trade_price)
+                signal["net_cost"] = dollar_allocation + signal["total_fee"]
+                log(f"  RECHECK: signal_age={signal_age:.1f}s  "
+                    f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
+                    f"edge {signal['net_edge']:+.2%} → {fresh_edge:+.2%}  "
+                    f"resized to {n_contracts} contracts")
 
             if not still_ok:
                 log("  RECHECK: edge gone — skipping trade")
@@ -725,9 +739,10 @@ def run(state: dict, dry_run: bool = False) -> None:
         fill_price = float(raw_fill)
         if fill_price > 1.0:
             fill_price /= 100.0
+        if direction == "BUY YES":
             actual_allocation = fill_count * fill_price
         else:
-            actual_allocation = fill_count * (1.0 - fill_price)        
+            actual_allocation = fill_count * (1.0 - fill_price)
         actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
         position = {
             "trade_id":          f"T{trade_id_counter:04d}",
