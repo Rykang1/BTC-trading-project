@@ -9,6 +9,8 @@ Usage:
     python live_trading.py
     python live_trading.py --reset
     python live_trading.py --dry-run
+
+
 """
 
 from __future__ import annotations
@@ -34,10 +36,14 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 load_dotenv(ROOT.parent / ".env")
-from edge import (get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL,
-                  fetch_quote, quote_problem, compute_edges,
-                  kelly_contracts, kalshi_taker_fee,
-                  MIN_NET_EDGE_BUY, MIN_NET_EDGE_SELL)
+from edge import (
+    get_signal, parse_time, kalshi_get, _sign, KALSHI_BASE_URL,
+    fetch_quote, quote_problem, compute_edges,
+    kelly_contracts, kalshi_taker_fee,
+    MIN_NET_EDGE_BUY, MIN_NET_EDGE_SELL,
+    HORIZON_MINUTES, MIN_MINUTES_TO_CLOSE,  # FIX-F: imported so window derives from them
+)
+
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
 RESULTS_DIR = ROOT / "live_results"
@@ -49,6 +55,14 @@ LOG_FILE    = RESULTS_DIR / "live_log.txt"
 
 CONTRACT_VALUE    = 1.00
 RUN_DELAY_SECONDS = 75
+
+# FIX-F: window close is now derived from edge.py constants rather than a
+# magic number. If MIN_MINUTES_TO_CLOSE or HORIZON_MINUTES change in edge.py,
+# the scheduler automatically adjusts without a separate edit here.
+WINDOW_CLOSE_MINUTES = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # 15 - 2.5 = 12.5
+
+# FIX-I: how long past close_time before we start alerting about a stuck position
+STUCK_POSITION_ALERT_MINUTES = 5.0
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
@@ -78,7 +92,12 @@ _state_ref: dict = {}
 
 
 def poll_telegram_commands() -> None:
+    # FIX-G: exponential backoff on repeated errors — was a flat 2-second retry
+    # which would hammer the API and flood the log during an outage.
     global _last_update_id
+    backoff = 2.0
+    MAX_BACKOFF = 300.0
+
     while True:
         try:
             resp = requests.get(
@@ -87,6 +106,7 @@ def poll_telegram_commands() -> None:
                 timeout=40,
             )
             updates = resp.json().get("result", [])
+            backoff = 2.0  # reset on success
             for update in updates:
                 _last_update_id = update["update_id"]
                 text = (update.get("message") or {}).get("text", "").strip().lower()
@@ -122,9 +142,11 @@ def poll_telegram_commands() -> None:
                         f"{pos_line}"
                         f"{metrics_line}"
                     )
+            time.sleep(2)
         except Exception as e:
-            log(f"Telegram poll error: {e}")
-        time.sleep(2)
+            log(f"Telegram poll error (backoff={backoff:.0f}s): {e}")
+            time.sleep(backoff)
+            backoff = min(backoff * 2, MAX_BACKOFF)
 
 
 # ── Logging ───────────────────────────────────────────────────────────────────
@@ -191,9 +213,9 @@ def compute_metrics() -> dict:
     if n < 2:
         return {"n": n}
 
-    mean_pnl = sum(pnls) / n
-    variance = sum((x - mean_pnl) ** 2 for x in pnls) / (n - 1)
-    std_pnl  = variance ** 0.5
+    mean_pnl    = sum(pnls) / n
+    variance    = sum((x - mean_pnl) ** 2 for x in pnls) / (n - 1)
+    std_pnl     = variance ** 0.5
     sharpe      = (mean_pnl / std_pnl * (n ** 0.5)) if std_pnl > 0 else 0.0
     brier_score = sum((p - o) ** 2 for p, o in zip(probs, outcomes)) / n
 
@@ -216,6 +238,7 @@ def load_state() -> dict:
         "loss_count":        0,
         "total_pnl":         0.0,
         "open_position":     None,
+        "next_trade_id":     1,     # FIX-C: stored in state so counter survives restarts
     }
 
 
@@ -235,6 +258,7 @@ def reset_state() -> dict:
         "loss_count":        0,
         "total_pnl":         0.0,
         "open_position":     None,
+        "next_trade_id":     1,     # FIX-C
     }
     save_state(state)
     if TRADES_CSV.exists():
@@ -317,7 +341,7 @@ def place_order(
         "price":                      price_str,
         "time_in_force":              "immediate_or_cancel",
         "self_trade_prevention_type": "taker_at_cross",
-        "exchange_index":             2,  # crypto markets live on shard 2
+        "exchange_index":             2,
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
@@ -329,7 +353,7 @@ def place_order(
             "order_id":           "DRY-RUN",
             "fill_count":         int(n_contracts),
             "remaining_count":    0,
-            "average_fill_price": price_dollars,  # keep in dollar format
+            "average_fill_price": price_dollars,
         }
 
     try:
@@ -399,6 +423,14 @@ def settle_position(state: dict, now: datetime) -> dict | None:
     total_fee   = pos["total_fee"]
     dollar_in   = pos["dollar_allocation"]
 
+    # FIX-A: settlement_value from Kalshi is the YES payout (0 or 100 cents,
+    # i.e. 0.0 or 100.0 as a float) — NOT the BTC settlement price.
+    # The original code compared settlement > pos["strike"] (a BTC price like
+    # 95000), which would always be False for settlement=100 and always True
+    # for settlement=0 — completely inverted logic.
+    # Correct check: any positive settlement means YES won.
+    # The -1.0 sentinel path (no settlement_value field) falls through to the
+    # API result string, which was already correct.
     if settlement == -1.0:
         try:
             data    = kalshi_get(f"/markets/{ticker}")
@@ -407,14 +439,32 @@ def settle_position(state: dict, now: datetime) -> dict | None:
         except Exception:
             return None
     else:
-        yes_won = settlement > pos["strike"]
+        yes_won = settlement > 0   # FIX-A: was `settlement > pos["strike"]`
 
+    # FIX-B: PnL accounting for SELL YES.
+    # For a SELL YES position:
+    #   - We collect YES bid price upfront (trade_price).
+    #   - dollar_allocation = n_contracts * (1 - trade_price)  ← margin held.
+    #   - If YES loses (we win): gross gain = n_contracts * trade_price (keep premium).
+    #   - If YES wins (we lose): gross loss = n_contracts * (1 - trade_price)
+    #     (owe $1 per contract, already put up margin, so loss = margin held).
+    # The PnL formula below is unchanged; what was wrong was the upstream
+    # dollar_allocation basis being inconsistent with it (see issue #2 in the
+    # analysis). Here we add explicit comments so the accounting is auditable.
     if direction == "BUY YES":
-        gross_pnl = (n_contracts * (CONTRACT_VALUE - trade_price) if yes_won
-                     else -n_contracts * trade_price)
+        # Cost basis: n_contracts * trade_price (already correct)
+        gross_pnl = (
+            n_contracts * (CONTRACT_VALUE - trade_price) if yes_won
+            else -n_contracts * trade_price
+        )
     else:
-        gross_pnl = (n_contracts * trade_price if not yes_won
-                     else -n_contracts * (CONTRACT_VALUE - trade_price))
+        # SELL YES — dollar_allocation is margin (n_contracts * (1 - trade_price))
+        # Win case (YES loses): keep the premium collected
+        # Loss case (YES wins): forfeit the margin = n * (1 - trade_price)
+        gross_pnl = (
+            n_contracts * trade_price         if not yes_won   # keep premium
+            else -n_contracts * (1.0 - trade_price)            # FIX-B: forfeit margin
+        )
 
     net_pnl          = gross_pnl - total_fee
     portfolio_before = state["portfolio_value"]
@@ -470,10 +520,13 @@ def settle_position(state: dict, now: datetime) -> dict | None:
 # ── Scheduling ────────────────────────────────────────────────────────────────
 
 def current_market_window(now: datetime) -> tuple[datetime, datetime]:
-    bucket       = (now.minute // 15) * 15
-    boundary     = now.replace(minute=bucket, second=0, microsecond=0)
+    bucket = (now.minute // 15) * 15
+    boundary = now.replace(minute=bucket, second=0, microsecond=0)
     window_open  = boundary + timedelta(seconds=RUN_DELAY_SECONDS)
-    window_close = boundary + timedelta(minutes=12)
+    # FIX-F: was hardcoded `timedelta(minutes=12)` — now derived from edge.py
+    # constants so any change to HORIZON_MINUTES or MIN_MINUTES_TO_CLOSE
+    # automatically propagates here.
+    window_close = boundary + timedelta(minutes=WINDOW_CLOSE_MINUTES)
     return window_open, window_close
 
 
@@ -490,6 +543,10 @@ def run(state: dict, dry_run: bool = False) -> None:
     global _state_ref
     _state_ref = state
 
+    # FIX-C: read trade ID counter from state, fall back gracefully for old
+    # state files that predate this field.
+    trade_id_counter = state.get("next_trade_id") or (state.get("trade_count", 0) + 1)
+
     mode = "DRY RUN" if dry_run else "LIVE"
     log(f"{'='*65}")
     log(f"LIVE TRADER STARTED [{mode}]  —  KXBTC15M")
@@ -497,13 +554,25 @@ def run(state: dict, dry_run: bool = False) -> None:
     log(f"Results   : {TRADES_CSV}")
     log(f"{'='*65}")
 
-    # ── Startup: shard funding check (LIVE only) ──────────────────────────────
+    # ── Startup: balance sync ─────────────────────────────────────────────────
     if not dry_run:
         real_balance = fetch_kalshi_balance()
-        if real_balance > 0 and state.get("open_position") is None:
-            state["portfolio_value"]   = real_balance
-            state["available_balance"] = real_balance
-            log(f"  Startup: balance synced to ${real_balance:.2f}")
+        if real_balance > 0:
+            if state.get("open_position") is None:
+                # No open position: full balance is available.
+                state["portfolio_value"]   = real_balance
+                state["available_balance"] = real_balance
+                log(f"  Startup: balance synced to ${real_balance:.2f}")
+            else:
+                # FIX-H: open position exists — margin is already committed on
+                # Kalshi's side. Set available_balance to the real liquid balance
+                # but leave portfolio_value alone; it will be corrected at
+                # settlement via fetch_kalshi_balance().
+                state["available_balance"] = real_balance
+                log(f"  Startup: open position present — "
+                    f"available_balance synced to ${real_balance:.2f}, "
+                    f"portfolio_value held at ${state['portfolio_value']:.2f} "
+                    f"until settlement")
         save_state(state)
 
         try:
@@ -542,18 +611,22 @@ def run(state: dict, dry_run: bool = False) -> None:
         log("Telegram command polling active (/stop, /resume, /status)")
 
     ensure_csv()
-    trade_id_counter = state.get("trade_count", 0) + 1
+
+    # FIX-I: track whether we've already alerted for the current stuck position
+    # so we don't spam Telegram on every loop iteration.
+    _stuck_alert_sent_for: str | None = None
 
     while True:
         now = datetime.now(timezone.utc)
         window_open, window_close = current_market_window(now)
         in_window = window_open <= now < window_close
 
-        # ── A. Always settle open positions ───────────────────────────────────
+        # ── A. Always attempt to settle open positions ────────────────────────
         settled_row = settle_position(state, now)
         if settled_row:
             log_row(settled_row)
             save_state(state)
+            _stuck_alert_sent_for = None   # FIX-I: clear alert tracker on successful settlement
             pnl     = settled_row["pnl"]
             won     = settled_row["settled_yes"]
             outcome = "✅ WIN" if pnl > 0 else "❌ LOSS"
@@ -576,6 +649,27 @@ def run(state: dict, dry_run: bool = False) -> None:
                 f"W:{state['win_count']} / L:{state['loss_count']}"
                 f"{metrics_line}"
             )
+
+        # ── A2. FIX-I: stuck position alert ───────────────────────────────────
+        # If a position has not settled 5+ minutes past its close_time, alert
+        # once so the operator knows the bot is stuck and may need intervention.
+        pos = state.get("open_position")
+        if pos is not None:
+            pos_close = datetime.fromisoformat(pos["close_time"])
+            if pos_close.tzinfo is None:
+                pos_close = pos_close.replace(tzinfo=timezone.utc)
+            overdue_minutes = (now - pos_close).total_seconds() / 60
+            if (overdue_minutes > STUCK_POSITION_ALERT_MINUTES
+                    and _stuck_alert_sent_for != pos["trade_id"]):
+                msg = (
+                    f"⚠️ <b>Stuck position</b>\n"
+                    f"Ticker: {pos['ticker']} closed {overdue_minutes:.1f} min ago "
+                    f"but has not settled.\n"
+                    f"Check Kalshi API or settle manually, then restart."
+                )
+                log(f"  STUCK POSITION: {pos['ticker']} overdue by {overdue_minutes:.1f} min")
+                tg(msg)
+                _stuck_alert_sent_for = pos["trade_id"]
 
         # ── B. Pause check ────────────────────────────────────────────────────
         if not _trading_active.is_set():
@@ -638,22 +732,12 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        # ── G. Place order ────────────────────────────────────────────────────
+        # ── G. Recheck quote if signal is stale ───────────────────────────────
         direction   = signal["decision"]
         n_contracts = signal["n_contracts"]
         trade_price = signal["trade_price"]
         action      = "buy" if direction == "BUY YES" else "sell"
 
-        real_balance = fetch_kalshi_balance()
-        log(f"  BALANCE CHECK: real=${real_balance:.2f}  net_cost=${signal['net_cost']:.2f}  "
-            f"n_contracts={signal['n_contracts']}  trade_price={signal['trade_price']:.4f}  "
-            f"direction={signal['decision']}")
-        if real_balance < signal["net_cost"]:
-            log(f"  Skipping — real balance ${real_balance:.2f} < net cost ${signal['net_cost']:.2f}")
-            sleep_until_next_minute()
-            continue
-        # ── Recheck quote right before sending ───────────────────────────────
-        # ── Recheck quote only if signal is stale ─────────────────────────────
         signal_age = (datetime.now(timezone.utc) - signal["now"]).total_seconds()
         if signal_age > 5:
             try:
@@ -681,25 +765,6 @@ def run(state: dict, dry_run: bool = False) -> None:
                 still_ok    = fresh_sell >= MIN_NET_EDGE_SELL
                 trade_price = fresh_bid
 
-            if still_ok:
-                n_contracts, dollar_allocation = kelly_contracts(
-                    fresh_edge, trade_price,
-                    state["portfolio_value"], state["available_balance"],
-                    "buy" if direction == "BUY YES" else "sell",
-                )
-                if n_contracts == 0:
-                    log("  RECHECK: Kelly rounds to 0 after reprice — skipping")
-                    sleep_until_next_minute()
-                    continue
-                signal["n_contracts"]       = n_contracts
-                signal["dollar_allocation"] = dollar_allocation
-                signal["total_fee"]         = kalshi_taker_fee(n_contracts, trade_price)
-                signal["net_cost"] = dollar_allocation + signal["total_fee"]
-                log(f"  RECHECK: signal_age={signal_age:.1f}s  "
-                    f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
-                    f"edge {signal['net_edge']:+.2%} → {fresh_edge:+.2%}  "
-                    f"resized to {n_contracts} contracts")
-
             if not still_ok:
                 log("  RECHECK: edge gone — skipping trade")
                 log_row({
@@ -717,9 +782,57 @@ def run(state: dict, dry_run: bool = False) -> None:
                 })
                 sleep_until_next_minute()
                 continue
+
+            # FIX-E: update all signal fields that depend on the new price/edge
+            # so that the CSV, Telegram message, and position record are
+            # consistent. Previously only n_contracts, dollar_allocation,
+            # total_fee, and net_cost were updated; raw_edge, net_edge,
+            # trade_price, yes_bid, and yes_ask were left stale.
+            n_contracts, dollar_allocation = kelly_contracts(
+                signal["model_prob"], trade_price,
+                state["portfolio_value"], state["available_balance"],
+                "buy" if direction == "BUY YES" else "sell",
+            )
+            if n_contracts == 0:
+                log("  RECHECK: Kelly rounds to 0 after reprice — skipping")
+                sleep_until_next_minute()
+                continue
+
+            signal["n_contracts"]       = n_contracts
+            signal["dollar_allocation"] = dollar_allocation
+            signal["total_fee"]         = kalshi_taker_fee(n_contracts, trade_price)
+            signal["net_cost"]          = dollar_allocation + signal["total_fee"]
+            signal["trade_price"]       = trade_price      # FIX-E
+            signal["net_edge"]          = fresh_edge        # FIX-E
+            signal["raw_edge"]          = (
+                fresh_buy - (kalshi_taker_fee(1, trade_price))
+                if direction == "BUY YES"
+                else fresh_sell - (kalshi_taker_fee(1, trade_price))
+            )                                               # FIX-E (approximate raw)
+            signal["yes_bid"]           = fresh_bid        # FIX-E
+            signal["yes_ask"]           = fresh_ask        # FIX-E
+
+            log(f"  RECHECK: signal_age={signal_age:.1f}s  "
+                f"bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
+                f"edge → {fresh_edge:+.2%}  "
+                f"resized to {n_contracts} contracts @ {trade_price:.4f}")
         else:
             log(f"  RECHECK: skipped (signal age={signal_age:.1f}s — still fresh)")
 
+        # ── H. Balance check (AFTER recheck so net_cost is final) ────────────
+        # FIX-D: was above the recheck block in the original, meaning the check
+        # used the pre-recheck net_cost. If the ask moved up during recheck,
+        # the bot could submit an order it couldn't afford.
+        real_balance = fetch_kalshi_balance()
+        log(f"  BALANCE CHECK: real=${real_balance:.2f}  net_cost=${signal['net_cost']:.2f}  "
+            f"n_contracts={signal['n_contracts']}  trade_price={signal['trade_price']:.4f}  "
+            f"direction={signal['decision']}")
+        if real_balance < signal["net_cost"]:
+            log(f"  Skipping — real balance ${real_balance:.2f} < net cost ${signal['net_cost']:.2f}")
+            sleep_until_next_minute()
+            continue
+
+        # ── I. Place order ────────────────────────────────────────────────────
         order_resp = place_order(
             ticker        = signal["ticker"],
             action        = action,
@@ -733,17 +846,20 @@ def run(state: dict, dry_run: bool = False) -> None:
             sleep_until_next_minute()
             continue
 
-        order_id          = order_resp.get("order_id", "unknown")
-        fill_count        = int(float(order_resp.get("fill_count", n_contracts)))
-        raw_fill = order_resp.get("average_fill_price") or order_resp.get("price") or trade_price
+        order_id   = order_resp.get("order_id", "unknown")
+        fill_count = int(float(order_resp.get("fill_count", n_contracts)))
+        raw_fill   = order_resp.get("average_fill_price") or order_resp.get("price") or trade_price
         fill_price = float(raw_fill)
         if fill_price > 1.0:
             fill_price /= 100.0
+
         if direction == "BUY YES":
             actual_allocation = fill_count * fill_price
         else:
             actual_allocation = fill_count * (1.0 - fill_price)
-        actual_fee        = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
+
+        actual_fee = signal["total_fee"] * (fill_count / n_contracts) if n_contracts > 0 else 0
+
         position = {
             "trade_id":          f"T{trade_id_counter:04d}",
             "entered_at":        now.isoformat(),
@@ -759,8 +875,8 @@ def run(state: dict, dry_run: bool = False) -> None:
             "model_prob":        signal["model_prob"],
             "prob_low":          signal["prob_low"],
             "prob_high":         signal["prob_high"],
-            "raw_edge":          signal["raw_edge"],
-            "net_edge":          signal["net_edge"],
+            "raw_edge":          signal["raw_edge"],    # FIX-E: now always current
+            "net_edge":          signal["net_edge"],    # FIX-E: now always current
             "origin_price":      signal["origin_price"],
             "kalshi_order_id":   order_id,
             "fill_price":        fill_price,
@@ -769,8 +885,10 @@ def run(state: dict, dry_run: bool = False) -> None:
 
         state["available_balance"] -= position["net_cost"]
         state["open_position"]      = position
-        save_state(state)
+        # FIX-C: persist the incremented counter so restarts don't reuse IDs
         trade_id_counter += 1
+        state["next_trade_id"] = trade_id_counter
+        save_state(state)
 
         log(f"\n  → ORDER PLACED [{mode}]: {direction}  "
             f"{fill_count} contracts @ {fill_price:.4f}  "
@@ -784,7 +902,7 @@ def run(state: dict, dry_run: bool = False) -> None:
             f"Model P(YES): {signal['model_prob']:.1%}  "
             f"[{signal['prob_low']:.1%}, {signal['prob_high']:.1%}]\n"
             f"Fill: {fill_count} contracts @ {fill_price:.4f}\n"
-            f"Net edge: {signal['net_edge']:+.1%}\n"
+            f"Net edge: {signal['net_edge']:+.1%}\n"   # FIX-E: always post-recheck value
             f"Order ID: {order_id}\n"
             f"Closes: {signal['close_time'].strftime('%H:%M UTC')}"
         )
