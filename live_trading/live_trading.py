@@ -85,6 +85,11 @@ _state_ref: dict = {}
 _last_update_id = 0
 _DRY_RUN        = False
 
+# Rolling log of the last N decision-moment events (PASS or trade-opened),
+# for /recent. Backed by TRADES_CSV — see log_pass/log_trade_opened below —
+# so it persists across restarts instead of living only in process memory.
+RECENT_SIGNALS_MAX = 5
+
 
 def tg(message: str) -> None:
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
@@ -120,8 +125,10 @@ TRADE_COLUMNS = [
     "raw_edge", "net_edge", "origin_price", "settlement_price",
     "settled_yes", "pnl", "portfolio_before", "portfolio_after",
     "kalshi_order_id", "fill_price", "fill_count", "pass_reason",
-    # New: needed by refit_calibration.py's live drift report
     "sigma_raw", "vol_bucket", "calibration_version", "settlement_source",
+    # New: raw quote + two-sided edge at decision time, so /recent can show
+    # "model vs Kalshi" without a separate in-memory log.
+    "yes_bid", "yes_ask", "net_buy", "net_sell",
 ]
 
 
@@ -161,7 +168,16 @@ def log_row(row: dict) -> None:
         )
 
 
-def log_pass(now: datetime, signal: dict, reason: str, state: dict) -> None:
+def log_pass(
+    now: datetime, signal: dict, reason: str, state: dict,
+    net_edge: float | None = None,
+) -> None:
+    """
+    net_edge: pass explicitly when the reason cites a repriced edge (e.g. a
+    recheck failure) that hasn't been written back into signal['net_edge']
+    yet -- otherwise the CSV row would show the stale pre-recheck value while
+    the reason text quotes the fresh one.
+    """
     def _r(key, nd=4):
         v = signal.get(key)
         return round(v, nd) if isinstance(v, (int, float)) else ""
@@ -180,7 +196,146 @@ def log_pass(now: datetime, signal: dict, reason: str, state: dict) -> None:
         "pass_reason":         reason,
         "portfolio_before":    round(state["portfolio_value"], 2),
         "portfolio_after":     round(state["portfolio_value"], 2),
+        "yes_bid":             _r("yes_bid"),
+        "yes_ask":             _r("yes_ask"),
+        "net_buy":             _r("net_buy"),
+        "net_sell":            _r("net_sell"),
+        "net_edge":            round(net_edge, 4) if net_edge is not None else "",
     })
+
+
+def log_trade_opened(state: dict, signal: dict, position: dict) -> None:
+    """
+    Write a CSV row the moment a trade is placed -- separate from the row
+    apply_settlement() writes later under the same trade_id. pnl/settled_yes/
+    settlement_price/settled_at are left blank here; that blankness is what
+    marks this as a decision-moment row (as opposed to an outcome row) for
+    /recent to pick out, and it persists across restarts since it's on disk
+    rather than in a process-local buffer.
+    """
+    log_row({
+        "trade_id":            position["trade_id"],
+        "entered_at":          position["entered_at"],
+        "ticker":              position["ticker"],
+        "strike":              position["strike"],
+        "direction":           position["direction"],
+        "n_contracts":         position["n_contracts"],
+        "trade_price":         round(position["trade_price"], 4),
+        "dollar_allocation":   round(position["dollar_allocation"], 2),
+        "total_fee":           round(position["total_fee"], 4),
+        "net_cost":            round(position["net_cost"], 2),
+        "model_prob":          round(position["model_prob"], 4),
+        "prob_low":            round(position["prob_low"], 4),
+        "prob_high":           round(position["prob_high"], 4),
+        "raw_edge":            round(position["raw_edge"], 4),
+        "net_edge":            round(position["net_edge"], 4),
+        "origin_price":        round(position["origin_price"], 2),
+        "kalshi_order_id":     position.get("kalshi_order_id", ""),
+        "fill_price":          position.get("fill_price", ""),
+        "fill_count":          position.get("fill_count", ""),
+        "sigma_raw":           position.get("sigma_raw", ""),
+        "vol_bucket":          position.get("vol_bucket", ""),
+        "calibration_version": position.get("calibration_version", ""),
+        "yes_bid":             signal.get("yes_bid", ""),
+        "yes_ask":             signal.get("yes_ask", ""),
+        "portfolio_before":    round(state["portfolio_value"], 2),
+        "portfolio_after":     round(state["portfolio_value"], 2),
+    })
+
+
+# -- Recent signal analyses (/recent) -- read from TRADES_CSV -----------------
+# No separate in-memory log: log_pass and log_trade_opened above write every
+# decision-moment row to the CSV as it happens, so /recent just reads the file.
+# One source of truth, and it survives a restart.
+
+def _parse_float(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _load_recent_decision_rows(n: int = RECENT_SIGNALS_MAX) -> list[dict]:
+    """
+    Last n decision-moment rows (PASS, or a trade's opened row) in file order.
+    A settled trade's outcome row (written later by apply_settlement, same
+    trade_id) has pnl filled in and is excluded -- /recent shows the decision,
+    not the result. This does mean an old opened-trade row keeps satisfying
+    the filter forever, but that's fine: we only ever take the last n matches,
+    so it never displaces a genuinely more recent decision.
+    """
+    if not TRADES_CSV.exists():
+        return []
+    matches: list[dict] = []
+    with open(TRADES_CSV, newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("pnl", "") != "":
+                continue                       # settled/outcome row, not a decision
+            if not row.get("model_prob"):
+                continue                       # PASS before the model ran -- nothing to show
+            matches.append(row)
+    return matches[-n:]
+
+
+def _prob_bar(p: float | None, width: int = 14) -> str:
+    if p is None:
+        return "n/a"
+    p = max(0.0, min(1.0, p))
+    filled = int(round(p * width))
+    return "█" * filled + "░" * (width - filled)
+
+
+def _fmt_recent_row(row: dict) -> str:
+    decision = row.get("direction") or "PASS"
+    icon = {"PASS": "⚪", "BUY YES": "🟢", "SELL YES": "🔴"}.get(decision, "⚪")
+    try:
+        ts = datetime.fromisoformat(row["entered_at"]).strftime("%H:%M:%S UTC")
+    except (KeyError, ValueError):
+        ts = (row.get("entered_at") or "")[:19]
+
+    mp, lo, hi = (_parse_float(row.get(k)) for k in ("model_prob", "prob_low", "prob_high"))
+    bucket = row.get("vol_bucket") or "-"
+
+    lines = [f"{icon} <b>{ts}  {decision}</b>  {row.get('ticker', '-')}"]
+    band = f"[{lo:.1%}, {hi:.1%}]" if lo is not None and hi is not None else "n/a"
+    lines.append(f"Model:  {mp:.1%}  [{_prob_bar(mp)}]  band {band}  ({bucket})")
+
+    bid, ask = _parse_float(row.get("yes_bid")), _parse_float(row.get("yes_ask"))
+    if bid is not None and ask is not None:
+        mkt = (bid + ask) / 2.0
+        lines.append(f"Kalshi: {mkt:.1%}  [{_prob_bar(mkt)}]  bid={bid:.2f} ask={ask:.2f}")
+    else:
+        lines.append("Kalshi: no quote reached")
+
+    net_edge = _parse_float(row.get("net_edge"))
+    net_buy, net_sell = _parse_float(row.get("net_buy")), _parse_float(row.get("net_sell"))
+
+    if decision == "PASS":
+        # An explicit net_edge (written when a recheck repriced after the
+        # initial gate) reflects the actual number that caused the skip and
+        # takes priority over the original buy/sell split, which would
+        # otherwise show a stale pre-recheck value next to the reason text.
+        if net_edge is not None:
+            lines.append(f"Net edge: {net_edge:+.2%}")
+        elif net_buy is not None or net_sell is not None:
+            nb = f"{net_buy:+.2%}" if net_buy is not None else "n/a"
+            ns = f"{net_sell:+.2%}" if net_sell is not None else "n/a"
+            lines.append(f"Net edge:  buy {nb}  /  sell {ns}")
+        reason = row.get("pass_reason", "")
+        if reason:
+            lines.append(f"Reason: {reason[:100]}")
+    elif net_edge is not None:
+        lines.append(f"Net edge: <b>{net_edge:+.2%}</b>")
+
+    return "\n".join(lines)
+
+
+def recent_signals_text() -> str:
+    rows = _load_recent_decision_rows(RECENT_SIGNALS_MAX)
+    if not rows:
+        return "No signal analyses recorded yet."
+    blocks = [_fmt_recent_row(r) for r in reversed(rows)]   # newest first
+    return f"🔍 <b>Last {len(rows)} opportunities</b>\n\n" + "\n\n".join(blocks)
 
 
 # ── Metrics (O(1) running accumulator) ────────────────────────────────────────
@@ -560,6 +715,7 @@ def force_settle(yes_won: bool) -> None:
 HELP_TEXT = (
     "<b>Commands</b>\n"
     "/status — portfolio, position, metrics\n"
+    "/recent — last 5 signal analyses: model vs Kalshi, net edge, bars\n"
     "/stop — pause new trades (settlement continues)\n"
     "/resume — resume trading\n"
     "/settle yes | /settle no — force-resolve a stuck position\n"
@@ -600,6 +756,8 @@ def handle_command(text: str) -> None:
         tg("▶️ <b>Trading resumed.</b>")
     elif cmd in ("/status", "status"):
         tg(_status_text())
+    elif cmd in ("/recent", "recent", "/last5", "last5"):
+        tg(recent_signals_text())
     elif cmd in ("/settle yes", "settle yes"):
         force_settle(True)
     elif cmd in ("/settle no", "settle no"):
@@ -840,13 +998,13 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
                 reason = (f"SELL guard failed on recheck (bid={fresh_bid:.4f}, "
                           f"spread={fresh_ask - fresh_bid:.4f})")
                 log(f"  RECHECK: {reason} — skipping trade")
-                log_pass(now, signal, reason, state)
+                log_pass(now, signal, reason, state, net_edge=fresh_net)
                 return "sleep"
 
         if fresh_net < min_edge:
             reason = f"Edge vanished on recheck ({signal['net_edge']:+.2%} → {fresh_net:+.2%})"
             log(f"  RECHECK: {reason} — skipping trade")
-            log_pass(now, signal, reason, state)
+            log_pass(now, signal, reason, state, net_edge=fresh_net)
             return "sleep"
 
         kelly_prob = signal["prob_low"] if is_buy else signal["prob_high"]
@@ -855,7 +1013,9 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
             state["portfolio_value"], state["available_balance"], dir_key,
         )
         if n_contracts == 0:
-            log("  RECHECK: Kelly rounds to 0 after reprice — skipping")
+            reason = "Kelly rounds to 0 contracts after reprice"
+            log(f"  RECHECK: {reason} — skipping")
+            log_pass(now, signal, reason, state, net_edge=fresh_net)
             return "sleep"
 
         trade_price = new_price
@@ -885,7 +1045,10 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         f"net_cost=${signal['net_cost']:.2f}  n={n_contracts}  price={trade_price:.4f}  "
         f"edge_at_prices={signal.get('edge_at_prices')}")
     if signal["net_cost"] > state["available_balance"] + 1e-9:
-        log("  Skipping — net cost exceeds available balance")
+        reason = (f"Net cost ${signal['net_cost']:.2f} exceeds available "
+                  f"${state['available_balance']:.2f}")
+        log(f"  Skipping — {reason}")
+        log_pass(now, signal, reason, state)
         return "sleep"
 
     # ── J. Place order ────────────────────────────────────────────────────────
@@ -950,6 +1113,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     save_state(state)
 
     mode = "DRY RUN" if dry_run else "LIVE"
+    log_trade_opened(state, signal, position)
     log(f"\n  → ORDER PLACED [{mode}]: {direction}  {fill_count} contracts @ {fill_price:.4f}  "
         f"[{signal['ticker']}]  order_id={order_id}  trade_id={trade_id}")
     tg(
