@@ -128,7 +128,7 @@ MIN_MINUTES_TO_CLOSE      = 2.5
 MAX_MINUTES_TO_CLOSE      = HORIZON_MINUTES + 3.0
 MAX_BOUNDARY_DIFF_SECONDS = 120
 
-LOOKBACK_DAYS = 1
+LOOKBACK_DAYS = 2   # yfinance "Nd" = N calendar days, not a rolling 24h window; 2 always covers ≥24h
 MAX_GAP_BARS  = 3
 
 MAX_FALLBACK_BAR_AGE_SECONDS = 90
