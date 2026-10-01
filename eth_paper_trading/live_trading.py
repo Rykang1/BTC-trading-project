@@ -110,6 +110,9 @@ _state_ref: dict = {}
 _last_update_id = 0
 _DRY_RUN        = False
 
+def tg_async(message: str) -> None:
+    """Fire-and-forget Telegram message so order flow never waits on the network."""
+    threading.Thread(target=tg, args=(message,), daemon=True).start()
 
 def tg(message: str) -> None:
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
@@ -1225,6 +1228,18 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
             ticker=ticker, action=dir_key, n_contracts=info["n_contracts"],
             price_dollars=info["trade_price"], dry_run=dry_run,
         )
+
+        # NEW: alert only when a submitted order fails to fill
+        if order_resp is None:
+            tg_async(
+                f"⚪ <b>Order not filled [{MARKET_NAME}]</b>  "
+                f"attempt {attempt}/{ORDER_MAX_ATTEMPTS}\n"
+                f"{direction} {info['n_contracts']}x  {ticker}\n"
+                f"Limit: {info['trade_price']:.2f}  "
+                f"(bid {info['yes_bid']:.4f} / ask {info['yes_ask']:.4f})\n"
+                f"Edge at touch: {info['net_edge']:+.2%}"
+            )
+
         if order_resp is not None:
             break
         last_reason = f"IOC unfilled at limit {info['trade_price']:.2f}"
