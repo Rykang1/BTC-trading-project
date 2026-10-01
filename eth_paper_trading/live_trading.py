@@ -69,7 +69,7 @@ CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard K
 RUN_DELAY_SECONDS            = 75            # wait after window boundary before first signal
 WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
 RECHECK_AFTER_SECONDS        = 4
-ORDER_FILL_TIMEOUT_SECONDS   = 8
+ORDER_FILL_TIMEOUT_SECONDS   = 10
 STUCK_POSITION_ALERT_MINUTES = 5.0
 MAX_CONSECUTIVE_CRASHES      = 10
 CRASH_RETRY_SECONDS          = 10
@@ -530,7 +530,7 @@ def place_order(
         status     = kalshi_get(f"/portfolio/orders/{order_id}", auth=True)
         order      = status.get("order", status)
         log(f"  ORDER STATUS RAW: {order}")
-        fill_count = int(float(order.get("fill_count", 0)))
+        fill_count = int(float(order.get("fill_count_fp") or order.get("fill_count") or 0))
         fill_price = order.get("average_price") or order.get("price") or price_str
 
         if fill_count == 0:
