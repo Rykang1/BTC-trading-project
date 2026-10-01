@@ -25,6 +25,8 @@ cal-monitor
 tight_scholes_paper_test/v2_results/paper_trades.csv
 loose_scholes_paper_test/v2_results/state.json
 
+eth_paper_trading/data_cache
+eth_paper_trading/__pycache__
 live_trading/data_cache
 tight_scholes_paper_test/v1_results/paper_trades.csv
 tight_scholes_paper_test/v1_results/state.json
