@@ -69,7 +69,8 @@ CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard K
 RUN_DELAY_SECONDS            = 15            # wait after window boundary before first signal
 WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
 RECHECK_AFTER_SECONDS        = 4
-ORDER_FILL_TIMEOUT_SECONDS   = 20
+ORDER_FILL_TIMEOUT_SECONDS   = 5    # how long each attempt rests
+ORDER_MAX_ATTEMPTS           = 5    # max repricing attempts per signal
 STUCK_POSITION_ALERT_MINUTES = 5.0
 MAX_CONSECUTIVE_CRASHES      = 10
 CRASH_RETRY_SECONDS          = 10
@@ -531,20 +532,20 @@ def place_order(
         order      = status.get("order", status)
         log(f"  ORDER STATUS RAW: {order}")
         fill_count = int(float(order.get("fill_count_fp") or order.get("fill_count") or 0))
-        fill_price = order.get("average_price") or order.get("price") or price_str
+        fill_price = order.get("average_price") or order.get("yes_price_dollars") or price_str
 
-        if fill_count == 0:
-            log(f"  ORDER EXPIRED: no fill in {ORDER_FILL_TIMEOUT_SECONDS}s")
-            return None
+        if fill_count > 0:
+            log(f"  ORDER FILLED: {fill_count}/{n_contracts} @ {fill_price}")
+            return {
+                "order_id":           order_id,
+                "fill_count":         fill_count,
+                "remaining_count":    n_contracts - fill_count,
+                "average_fill_price": fill_price,
+                "price":              fill_price,
+            }
 
-        log(f"  ORDER FILLED: {fill_count}/{n_contracts} @ {fill_price}")
-        return {
-            "order_id":           order_id,
-            "fill_count":         fill_count,
-            "remaining_count":    n_contracts - fill_count,
-            "average_fill_price": fill_price,
-            "price":              fill_price,
-        }
+        log(f"  ORDER EXPIRED: no fill in {ORDER_FILL_TIMEOUT_SECONDS}s")
+        return None
 
     except requests.HTTPError as e:
         log(f"  ORDER ERROR: {e.response.status_code} {e.response.text}")
@@ -1134,12 +1135,67 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         return "sleep"
 
     # ── J. Place order ────────────────────────────────────────────────────────
-    order_resp = place_order(
-        ticker=signal["ticker"], action=dir_key, n_contracts=n_contracts,
-        price_dollars=trade_price, dry_run=dry_run,
-    )
+    order_resp = None
+    for attempt in range(1, ORDER_MAX_ATTEMPTS + 1):
+
+        # Reprice on attempts after the first
+        if attempt > 1:
+            try:
+                fresh_bid, fresh_ask = fetch_quote(signal["ticker"])
+            except Exception as e:
+                log(f"  REPRICE: quote fetch failed ({e}) — stopping attempts")
+                break
+
+            problem = quote_problem(fresh_bid, fresh_ask)
+            if problem:
+                log(f"  REPRICE: {problem} — stopping attempts")
+                break
+
+            raw_buy, net_buy, raw_sell, net_sell = compute_edges(
+                signal["prob_low"], signal["prob_high"], fresh_bid, fresh_ask
+            )
+            min_edge = signal.get("min_acceptable_net_edge",
+                                  MIN_NET_EDGE_BUY if is_buy else MIN_NET_EDGE_SELL)
+
+            if is_buy:
+                fresh_net = net_buy
+                new_price = min(fresh_ask + 0.01, 0.99)
+            else:
+                fresh_net = net_sell
+                new_price = fresh_bid
+                if fresh_bid < SELL_MIN_BID or (fresh_ask - fresh_bid) > SELL_MAX_SPREAD:
+                    log(f"  REPRICE: SELL guard failed (bid={fresh_bid:.4f}) — stopping")
+                    break
+
+            if fresh_net < min_edge:
+                log(f"  REPRICE: edge gone ({fresh_net:+.2%} < {min_edge:+.2%}) — stopping")
+                log_pass(now, signal, f"Edge gone on reprice attempt {attempt}", state,
+                         net_edge=fresh_net)
+                break
+
+            trade_price = new_price
+            n_contracts, dollar_allocation = kelly_contracts(
+                signal["prob_low"] if is_buy else signal["prob_high"],
+                trade_price,
+                state["portfolio_value"], state["available_balance"], dir_key,
+            )
+            if n_contracts == 0:
+                log(f"  REPRICE: Kelly=0 after reprice — stopping")
+                break
+
+            log(f"  REPRICE attempt {attempt}: bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
+                f"new_price={trade_price:.4f}  edge={fresh_net:+.2%}")
+
+        order_resp = place_order(
+            ticker=signal["ticker"], action=dir_key, n_contracts=n_contracts,
+            price_dollars=trade_price, dry_run=dry_run,
+        )
+        if order_resp is not None:
+            break
+        log(f"  ATTEMPT {attempt}/{ORDER_MAX_ATTEMPTS} unfilled")
+
     if order_resp is None:
-        reason = "Order expired unfilled after timeout"
+        reason = f"Order unfilled after {ORDER_MAX_ATTEMPTS} attempts"
         log(f"  {reason}")
         log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
@@ -1147,7 +1203,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     order_id   = order_resp.get("order_id", "unknown")
     fill_count = int(float(order_resp.get("fill_count", n_contracts)))
     if fill_count <= 0:
-        reason = "Order expired unfilled after timeout"
+        reason = f"Order unfilled after {ORDER_MAX_ATTEMPTS} attempts"
         log(f"  {reason}")
         log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
@@ -1155,7 +1211,6 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     fill_price = float(raw_fill)
     if fill_price > 1.0:
         fill_price /= 100.0
-
     actual_allocation = fill_count * (fill_price if is_buy else (1.0 - fill_price))
     actual_fee        = kalshi_taker_fee(fill_count, fill_price)
 
