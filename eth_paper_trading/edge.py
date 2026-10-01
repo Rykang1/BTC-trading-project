@@ -617,21 +617,23 @@ def bs_binary_prob_15m(
     momentum: float = 0.0,
     params: dict | None = None,
 ) -> tuple[float, float]:
-    entry = params["platt_by_vol"][bucket]
+    p     = params or _calibration          # ← was: params["..."] with no fallback
+    entry = p["platt_by_vol"][bucket]
     mn_c, mom_c, intercept = entry[0], entry[1], entry[2]
 
-    if params.get("params_version") == "v2":
-        # v2: direct logistic on normalised moneyness + momentum
-        # sigma_eff already incorporates vol_scale (=1.0 for v2)
-        d2_c = float(np.clip(d2, -5.0, 5.0))
-        prob = float(expit(mn_c * d2_c + mom_c * momentum + intercept))
-    else:
-        # v1: student-t CDF → logit → Platt (legacy params)
-        t_dof    = float(params.get("t_dof", 5.0))
-        raw_p    = student_t.cdf(d2, df=t_dof)
-        logit_rp = logit(np.clip(raw_p, EPS, 1 - EPS))
-        prob = float(expit(mn_c * logit_rp + mom_c * momentum + intercept))
+    d2 = math.log(S / K) / max(sigma_eff, 1e-8)   # ← was: never computed
 
+    if p.get("params_version") == "v2":
+        d2_c    = float(np.clip(d2, -5.0, 5.0))
+        mom_val = float(np.clip(momentum, -5.0, 5.0))
+        prob    = float(expit(mn_c * d2_c + mom_c * mom_val + intercept))
+    else:
+        t_dof    = float(p.get("t_dof", 5.0))
+        raw_p    = student_t.cdf(d2, df=t_dof)
+        logit_rp = logit(np.clip(raw_p, 1e-6, 1.0 - 1e-6))
+        prob     = float(expit(mn_c * logit_rp + mom_c * momentum + intercept))
+
+    return float(np.clip(prob, 1e-6, 1.0 - 1e-6)), d2   # ← was: no return
 
 def compute_prob_band(
     S: float,

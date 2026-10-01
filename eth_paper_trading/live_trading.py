@@ -1152,8 +1152,9 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
             available_balance=state["available_balance"],
         )
     except Exception as exc:
+        import traceback
         msg = f"Signal error: {type(exc).__name__}: {exc}"
-        log(f"  ERROR {msg}")
+        log(f"  ERROR {msg}\n{traceback.format_exc()}")
         tg(f"⚠️ <b>Signal error [{MARKET_NAME}]</b>\n{msg}")
         return "sleep"
 
