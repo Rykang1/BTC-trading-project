@@ -1065,7 +1065,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
             new_price = min(fresh_ask + 0.01, 0.99)
         else:
             fresh_raw, fresh_net = raw_sell, net_sell
-            new_price = max(fresh_bid, 0.01)
+            new_price = max(fresh_bid - 0.01, 0.01)
             if fresh_bid < SELL_MIN_BID or (fresh_ask - fresh_bid) > SELL_MAX_SPREAD:
                 reason = (f"SELL guard failed on recheck (bid={fresh_bid:.4f}, "
                           f"spread={fresh_ask - fresh_bid:.4f})")
@@ -1129,13 +1129,17 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         price_dollars=trade_price, dry_run=dry_run,
     )
     if order_resp is None:
-        log("  Order failed or zero fill — skipping position record.")
+        reason = "Zero fill — IOC order not taken at this price"
+        log(f"  {reason}")
+        log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
 
     order_id   = order_resp.get("order_id", "unknown")
     fill_count = int(float(order_resp.get("fill_count", n_contracts)))
     if fill_count <= 0:
-        log("  Zero fill reported — skipping position record.")
+        reason = "Zero fill — IOC order not taken at this price"
+        log(f"  {reason}")
+        log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
     raw_fill   = order_resp.get("average_fill_price") or order_resp.get("price") or trade_price
     fill_price = float(raw_fill)
