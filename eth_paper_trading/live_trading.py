@@ -1,7 +1,8 @@
 """
 live_trading.py
 
-LIVE trading engine for KXETH15M — trades real money via Kalshi API.
+LIVE trading engine — trades real money via Kalshi API.
+Supports multiple simultaneous open positions.
 
 ⚠️  THIS TRADES REAL MONEY. Verify paper trading is profitable before use.
 
@@ -11,11 +12,13 @@ Usage:
     python live_trading.py --dry-run
 
 Telegram commands (accepted only from TELEGRAM_CHAT_ID):
-    /stop  /resume  /status  /help
-    /settle yes | /settle no   force-resolve a stuck position in the bot's books
-    /recalc                    rebuild running metrics from the trades CSV
+    /stop  /resume  /status  /recent  /help
+    /settle [trade_id] yes | /settle [trade_id] no
+        Force-resolve a stuck position. trade_id is optional when only one is open.
+        e.g. /settle T0003 yes
+    /recalc   rebuild running metrics from the trades CSV
 
-Run under a supervisor for crash recovery — see deploy/kxeth_trader.service.
+Run under a supervisor for crash recovery — see deploy/kxbtc_trader.service.
 """
 
 from __future__ import annotations
@@ -59,19 +62,25 @@ STATE_FILE  = RESULTS_DIR / "live_state.json"
 LOG_FILE    = RESULTS_DIR / "live_log.txt"
 
 # ── Config ────────────────────────────────────────────────────────────────────
+# ⚠️  Per-market: review every constant in this block before deploying a new instance.
 
-CONTRACT_VALUE               = 1.00
-RUN_DELAY_SECONDS            = 75
-WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived, not hardcoded
+MARKET_NAME                  = "KXBTC15M"   # ← rename for each market instance
+CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard Kalshi binary
+RUN_DELAY_SECONDS            = 75            # wait after window boundary before first signal
+WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
 RECHECK_AFTER_SECONDS        = 5
 STUCK_POSITION_ALERT_MINUTES = 5.0
-MAX_CONSECUTIVE_CRASHES      = 10     # auto-pause trading after this many in a row
+MAX_CONSECUTIVE_CRASHES      = 10
 CRASH_RETRY_SECONDS          = 10
-MIN_SHARD2_BALANCE           = 50.0
+MIN_SHARD2_BALANCE           = 50.0          # top up crypto shard when below this
+SHARD2_TOPUP_RATIO           = 0.80          # fraction of shard 0 to move (was inline * 0.80)
+SHARD2_TOPUP_KEEP            = 20.0          # minimum to always leave in shard 0 (was inline - 20.0)
+CRYPTO_EXCHANGE_INDEX        = 2             # Kalshi shard for crypto markets (was inline 2)
+RECENT_SIGNALS_MAX           = 5
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 # ── Shared runtime state ──────────────────────────────────────────────────────
@@ -84,11 +93,6 @@ _state_lock     = threading.RLock()
 _state_ref: dict = {}
 _last_update_id = 0
 _DRY_RUN        = False
-
-# Rolling log of the last N decision-moment events (PASS or trade-opened),
-# for /recent. Backed by TRADES_CSV — see log_pass/log_trade_opened below —
-# so it persists across restarts instead of living only in process memory.
-RECENT_SIGNALS_MAX = 5
 
 
 def tg(message: str) -> None:
@@ -126,8 +130,6 @@ TRADE_COLUMNS = [
     "settled_yes", "pnl", "portfolio_before", "portfolio_after",
     "kalshi_order_id", "fill_price", "fill_count", "pass_reason",
     "sigma_raw", "vol_bucket", "calibration_version", "settlement_source",
-    # New: raw quote + two-sided edge at decision time, so /recent can show
-    # "model vs Kalshi" without a separate in-memory log.
     "yes_bid", "yes_ask", "net_buy", "net_sell",
 ]
 
@@ -172,12 +174,6 @@ def log_pass(
     now: datetime, signal: dict, reason: str, state: dict,
     net_edge: float | None = None,
 ) -> None:
-    """
-    net_edge: pass explicitly when the reason cites a repriced edge (e.g. a
-    recheck failure) that hasn't been written back into signal['net_edge']
-    yet -- otherwise the CSV row would show the stale pre-recheck value while
-    the reason text quotes the fresh one.
-    """
     def _r(key, nd=4):
         v = signal.get(key)
         return round(v, nd) if isinstance(v, (int, float)) else ""
@@ -206,12 +202,9 @@ def log_pass(
 
 def log_trade_opened(state: dict, signal: dict, position: dict) -> None:
     """
-    Write a CSV row the moment a trade is placed -- separate from the row
-    apply_settlement() writes later under the same trade_id. pnl/settled_yes/
-    settlement_price/settled_at are left blank here; that blankness is what
-    marks this as a decision-moment row (as opposed to an outcome row) for
-    /recent to pick out, and it persists across restarts since it's on disk
-    rather than in a process-local buffer.
+    Write a CSV row the moment a trade is placed. pnl/settled_yes/settlement_price/
+    settled_at are left blank — that's what marks it as a decision-moment row for
+    /recent (vs the outcome row apply_settlement writes later under the same trade_id).
     """
     log_row({
         "trade_id":            position["trade_id"],
@@ -243,10 +236,7 @@ def log_trade_opened(state: dict, signal: dict, position: dict) -> None:
     })
 
 
-# -- Recent signal analyses (/recent) -- read from TRADES_CSV -----------------
-# No separate in-memory log: log_pass and log_trade_opened above write every
-# decision-moment row to the CSV as it happens, so /recent just reads the file.
-# One source of truth, and it survives a restart.
+# ── Recent signals (/recent) — read from TRADES_CSV ──────────────────────────
 
 def _parse_float(v) -> float | None:
     try:
@@ -257,12 +247,8 @@ def _parse_float(v) -> float | None:
 
 def _load_recent_decision_rows(n: int = RECENT_SIGNALS_MAX) -> list[dict]:
     """
-    Last n decision-moment rows (PASS, or a trade's opened row) in file order.
-    A settled trade's outcome row (written later by apply_settlement, same
-    trade_id) has pnl filled in and is excluded -- /recent shows the decision,
-    not the result. This does mean an old opened-trade row keeps satisfying
-    the filter forever, but that's fine: we only ever take the last n matches,
-    so it never displaces a genuinely more recent decision.
+    Last n decision-moment rows (PASS rows, or a trade's opened row).
+    Outcome rows written by apply_settlement have pnl filled in and are excluded.
     """
     if not TRADES_CSV.exists():
         return []
@@ -270,9 +256,9 @@ def _load_recent_decision_rows(n: int = RECENT_SIGNALS_MAX) -> list[dict]:
     with open(TRADES_CSV, newline="") as f:
         for row in csv.DictReader(f):
             if row.get("pnl", "") != "":
-                continue                       # settled/outcome row, not a decision
+                continue
             if not row.get("model_prob"):
-                continue                       # PASS before the model ran -- nothing to show
+                continue
             matches.append(row)
     return matches[-n:]
 
@@ -311,10 +297,6 @@ def _fmt_recent_row(row: dict) -> str:
     net_buy, net_sell = _parse_float(row.get("net_buy")), _parse_float(row.get("net_sell"))
 
     if decision == "PASS":
-        # An explicit net_edge (written when a recheck repriced after the
-        # initial gate) reflects the actual number that caused the skip and
-        # takes priority over the original buy/sell split, which would
-        # otherwise show a stale pre-recheck value next to the reason text.
         if net_edge is not None:
             lines.append(f"Net edge: {net_edge:+.2%}")
         elif net_buy is not None or net_sell is not None:
@@ -334,8 +316,8 @@ def recent_signals_text() -> str:
     rows = _load_recent_decision_rows(RECENT_SIGNALS_MAX)
     if not rows:
         return "No signal analyses recorded yet."
-    blocks = [_fmt_recent_row(r) for r in reversed(rows)]   # newest first
-    return f"🔍 <b>Last {len(rows)} opportunities</b>\n\n" + "\n\n".join(blocks)
+    blocks = [_fmt_recent_row(r) for r in reversed(rows)]
+    return f"🔍 <b>Last {len(rows)} opportunities [{MARKET_NAME}]</b>\n\n" + "\n\n".join(blocks)
 
 
 # ── Metrics (O(1) running accumulator) ────────────────────────────────────────
@@ -352,7 +334,7 @@ def _acc_add(acc: dict, pnl: float, prob: float, yes: float) -> None:
 
 
 def acc_from_csv() -> dict:
-    """Full CSV scan — used only for migration and /recalc, never in the hot path."""
+    """Full CSV scan — used only for /recalc, never in the hot path."""
     acc = _empty_acc()
     if not TRADES_CSV.exists():
         return acc
@@ -374,7 +356,7 @@ def compute_metrics(state: dict) -> dict:
     if n < 2:
         return {"n": n}
     mean_pnl = acc["sum_pnl"] / n
-    variance = (acc["sum_pnl_sq"] - n * mean_pnl ** 2) / (n - 1)   # unbiased, matches old
+    variance = (acc["sum_pnl_sq"] - n * mean_pnl ** 2) / (n - 1)
     std_pnl  = max(variance, 0.0) ** 0.5
     sharpe   = (mean_pnl / std_pnl * n ** 0.5) if std_pnl > 0 else 0.0
     return {"n": n, "sharpe": round(sharpe, 4), "brier": round(acc["sum_brier"] / n, 4)}
@@ -397,7 +379,7 @@ def _default_state(balance: float) -> dict:
         "win_count":         0,
         "loss_count":        0,
         "total_pnl":         0.0,
-        "open_position":     None,
+        "open_positions":    [],     # list of position dicts; replaces open_position: None
         "next_trade_id":     1,
         "metrics_acc":       _empty_acc(),
     }
@@ -405,10 +387,16 @@ def _default_state(balance: float) -> dict:
 
 def _migrate_state(state: dict) -> dict:
     """Bring state files from older versions up to date."""
+    # v1→v2: single open_position → open_positions list
+    if "open_position" in state and "open_positions" not in state:
+        op = state.pop("open_position")
+        state["open_positions"] = [op] if op is not None else []
+    elif "open_positions" not in state:
+        state["open_positions"] = []
+
     if "next_trade_id" not in state:
-        # The open position (if any) already consumed trade_count + 1.
         state["next_trade_id"] = (state.get("trade_count", 0) + 1
-                                  + (1 if state.get("open_position") else 0))
+                                  + len(state.get("open_positions", [])))
     if "metrics_acc" not in state:
         state["metrics_acc"] = acc_from_csv()
     return state
@@ -516,7 +504,7 @@ def place_order(
         "price":                      price_str,
         "time_in_force":              "immediate_or_cancel",
         "self_trade_prevention_type": "taker_at_cross",
-        "exchange_index":             2,  # crypto markets live on shard 2
+        "exchange_index":             CRYPTO_EXCHANGE_INDEX,
     }
 
     log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
@@ -549,11 +537,12 @@ def place_order(
 
     except requests.HTTPError as e:
         log(f"  ORDER ERROR: {e.response.status_code} {e.response.text}")
-        tg(f"⚠️ <b>Order error</b>\n{e.response.status_code}: {e.response.text[:200]}")
+        tg(f"⚠️ <b>Order error [{MARKET_NAME}]</b>\n"
+           f"{e.response.status_code}: {e.response.text[:200]}")
         return None
     except Exception as e:
         log(f"  ORDER ERROR: {type(e).__name__}: {e}")
-        tg(f"⚠️ <b>Order error</b>\n{type(e).__name__}: {e}")
+        tg(f"⚠️ <b>Order error [{MARKET_NAME}]</b>\n{type(e).__name__}: {e}")
         return None
 
 
@@ -561,9 +550,8 @@ def place_order(
 
 def fetch_market_result(ticker: str) -> tuple[bool | None, str]:
     """
-    Returns (yes_won, settlement_value). yes_won is None if the market has not
-    settled yet or the fetch failed. Uses Kalshi's `result` field — the one
-    authoritative outcome — rather than inferring from settlement_value units.
+    Returns (yes_won, settlement_value). yes_won is None if not yet settled or
+    the fetch failed. Uses Kalshi's `result` field as the authoritative outcome.
     """
     try:
         data = kalshi_get(f"/markets/{ticker}")
@@ -580,9 +568,7 @@ def fetch_market_result(ticker: str) -> tuple[bool | None, str]:
 
 def gross_pnl(direction: str, n: int, price: float, yes_won: bool) -> float:
     if direction == "BUY YES":
-        # Paid `price`, receive $1 if YES
         return n * (CONTRACT_VALUE - price) if yes_won else -n * price
-    # SELL YES: collected `price`, margin held = (1 - price), owe $1 if YES
     return n * price if not yes_won else -n * (CONTRACT_VALUE - price)
 
 
@@ -594,27 +580,44 @@ def apply_settlement(
     source: str,
     settlement_value: str = "",
 ) -> dict:
-    """Shared accounting for automatic and manual settlement. Returns the CSV row."""
+    """
+    Shared accounting for automatic and manual settlement. Returns the CSV row.
+
+    portfolio_value tracks analytically between settlements and re-anchors to
+    Kalshi once all positions are cleared. available_balance always syncs from
+    Kalshi so sizing is correct even when multiple positions are open.
+    """
     net_pnl          = gross_pnl(pos["direction"], pos["n_contracts"],
                                  pos["trade_price"], yes_won) - pos["total_fee"]
     portfolio_before = state["portfolio_value"]
     portfolio_after  = portfolio_before + net_pnl
 
-    if not _DRY_RUN:
-        # Live: Kalshi's balance is the source of truth. In dry-run the real
-        # balance is irrelevant (and would overwrite the paper P&L).
-        real_balance = fetch_kalshi_balance()
-        if real_balance > 0:
-            portfolio_after = real_balance
+    # Remove this position before the balance fetch so the Kalshi call reflects
+    # its absence (margin released).
+    state["open_positions"] = [
+        p for p in state.get("open_positions", [])
+        if p["trade_id"] != pos["trade_id"]
+    ]
 
-    state["portfolio_value"]   = portfolio_after
-    state["available_balance"] = portfolio_after
-    state["total_pnl"]        += net_pnl
-    state["trade_count"]      += 1
+    state["total_pnl"]  += net_pnl
+    state["trade_count"] += 1
     state["win_count" if net_pnl > 0 else "loss_count"] += 1
     _acc_add(state.setdefault("metrics_acc", _empty_acc()),
              net_pnl, pos["model_prob"], int(yes_won))
-    state["open_position"] = None
+
+    if not _DRY_RUN:
+        real_balance = fetch_kalshi_balance()
+        if real_balance > 0:
+            state["available_balance"] = real_balance
+            # Re-anchor portfolio_value to Kalshi only when all positions have cleared;
+            # otherwise keep the analytical running total so we don't undercount equity
+            # that's still tied up in open positions.
+            if not state["open_positions"]:
+                portfolio_after = real_balance
+
+    state["portfolio_value"] = portfolio_after
+    if not state["open_positions"]:
+        state["available_balance"] = portfolio_after
 
     return {
         "trade_id":            pos["trade_id"],
@@ -650,35 +653,41 @@ def apply_settlement(
     }
 
 
-def settle_position(state: dict, now: datetime) -> dict | None:
-    pos = state.get("open_position")
-    if pos is None:
-        return None
-
-    close_time = datetime.fromisoformat(pos["close_time"])
-    if close_time.tzinfo is None:
-        close_time = close_time.replace(tzinfo=timezone.utc)
-    if now < close_time:
-        return None
-
-    yes_won, value = fetch_market_result(pos["ticker"])
-    if yes_won is None:
-        return None
-    return apply_settlement(state, pos, yes_won, now, "kalshi", value)
+def settle_positions(state: dict, now: datetime) -> list[dict]:
+    """
+    Try to settle every overdue open position. Returns a list of settled CSV rows.
+    Iterates a snapshot of the list so mutations inside apply_settlement are safe.
+    """
+    settled = []
+    for pos in list(state.get("open_positions", [])):
+        close_time = datetime.fromisoformat(pos["close_time"])
+        if close_time.tzinfo is None:
+            close_time = close_time.replace(tzinfo=timezone.utc)
+        if now < close_time:
+            continue
+        yes_won, value = fetch_market_result(pos["ticker"])
+        if yes_won is None:
+            continue
+        row = apply_settlement(state, pos, yes_won, now, "kalshi", value)
+        settled.append(row)
+    return settled
 
 
 def announce_settlement(row: dict, state: dict) -> None:
-    pnl     = row["pnl"]
-    manual  = row["settlement_source"] == "manual"
-    outcome = "✅ WIN" if pnl > 0 else "❌ LOSS"
+    pnl         = row["pnl"]
+    manual      = row["settlement_source"] == "manual"
+    outcome     = "✅ WIN" if pnl > 0 else "❌ LOSS"
+    n_remaining = len(state.get("open_positions", []))
     log(f"  ✓ Settled {row['ticker']}{' (MANUAL)' if manual else ''}  "
-        f"P&L=${pnl:+.2f}  Portfolio=${state['portfolio_value']:,.2f}")
+        f"P&L=${pnl:+.2f}  Portfolio=${state['portfolio_value']:,.2f}  "
+        f"Still open: {n_remaining}")
     m = compute_metrics(state)
     if m.get("n", 0) >= 2:
         log(f"  📊 Metrics (n={m['n']}): Sharpe={m['sharpe']:+.3f}  Brier={m['brier']:.4f}")
+    remaining_line = f"\nStill open: {n_remaining} position(s)" if n_remaining else ""
     tg(
         f"{'🔧 ' if manual else ''}{outcome} <b>Position settled"
-        f"{' (manual)' if manual else ''}</b>\n"
+        f"{' (manual)' if manual else ''} [{MARKET_NAME}]</b>\n"
         f"Ticker: {row['ticker']}\n"
         f"Direction: {row['direction']}\n"
         f"YES won: {'Yes' if row['settled_yes'] else 'No'}\n"
@@ -686,22 +695,48 @@ def announce_settlement(row: dict, state: dict) -> None:
         f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
         f"Total P&L: ${state['total_pnl']:+,.2f}  "
         f"W:{state['win_count']} / L:{state['loss_count']}"
+        f"{remaining_line}"
         f"{_metrics_line(state)}"
     )
 
 
-def force_settle(yes_won: bool) -> None:
+def force_settle(selector: str | None, yes_won: bool) -> None:
     """
     Manual settlement from Telegram. Only fixes the bot's bookkeeping — Kalshi
-    settles the real money on its own. Check the market's actual result on
-    Kalshi before using this.
+    settles the real money on its own. Verify the result on Kalshi first.
+
+    selector: trade_id (e.g. 'T0003') or full ticker string.
+              May be None when exactly one position is open.
     """
     with _state_lock:
-        state = _state_ref
-        pos   = state.get("open_position")
-        if pos is None:
-            tg("⚠️ No open position to settle.")
+        state     = _state_ref
+        positions = state.get("open_positions", [])
+
+        if not positions:
+            tg("⚠️ No open positions to settle.")
             return
+
+        if selector:
+            matches = [p for p in positions
+                       if p["trade_id"] == selector or p["ticker"] == selector]
+            if not matches:
+                listing = "\n".join(
+                    f"  {p['trade_id']}: {p['ticker']}" for p in positions
+                )
+                tg(f"⚠️ No position matching <code>{selector}</code>.\n"
+                   f"Open positions:\n{listing}")
+                return
+            pos = matches[0]
+        elif len(positions) == 1:
+            pos = positions[0]
+        else:
+            listing = "\n".join(
+                f"  {p['trade_id']}: {p['ticker']}" for p in positions
+            )
+            tg(f"⚠️ Multiple positions open — specify a trade_id:\n{listing}\n\n"
+               f"Usage: <b>/settle TRADE_ID yes|no</b>")
+            return
+
         now = datetime.now(timezone.utc)
         row = apply_settlement(state, pos, yes_won, now, "manual", "MANUAL")
         log_row(row)
@@ -714,62 +749,84 @@ def force_settle(yes_won: bool) -> None:
 
 HELP_TEXT = (
     "<b>Commands</b>\n"
-    "/status — portfolio, position, metrics\n"
-    "/recent — last 5 signal analyses: model vs Kalshi, net edge, bars\n"
+    "/status — portfolio, open positions, metrics\n"
+    "/recent — last 5 signal analyses: model vs Kalshi, net edge\n"
     "/stop — pause new trades (settlement continues)\n"
     "/resume — resume trading\n"
-    "/settle yes | /settle no — force-resolve a stuck position\n"
+    "/settle [trade_id] yes|no — force-resolve a stuck position\n"
+    "  trade_id is optional when only one position is open\n"
+    "  e.g. /settle T0003 yes\n"
     "/recalc — rebuild metrics from the trades CSV"
 )
 
 
 def _status_text() -> str:
     with _state_lock:
-        s   = _state_ref
-        pos = s.get("open_position")
-        pos_line = (
-            f"Open: {pos['direction']} {pos['n_contracts']}x "
-            f"[{pos['ticker']}] @ {pos['trade_price']:.4f}"
-            if pos else "No open position"
-        )
+        s         = _state_ref
+        positions = s.get("open_positions", [])
+        if positions:
+            pos_lines = "\n".join(
+                f"  {p['trade_id']}: {p['direction']} {p['n_contracts']}x "
+                f"[{p['ticker']}] @ {p['trade_price']:.4f}"
+                for p in positions
+            )
+            pos_text = f"Open positions ({len(positions)}):\n{pos_lines}"
+        else:
+            pos_text = "No open positions"
         metrics = _metrics_line(s) or "\n📊 Metrics: not enough trades yet"
         return (
-            f"📊 <b>Status</b>\n"
+            f"📊 <b>Status [{MARKET_NAME}]</b>\n"
             f"Trading: {'▶️ Active' if _trading_active.is_set() else '🛑 Paused'}\n"
             f"Portfolio: <b>${s.get('portfolio_value', 0):,.2f}</b>\n"
             f"Total P&L: ${s.get('total_pnl', 0):+,.2f}\n"
             f"Trades: {s.get('trade_count', 0)} "
             f"(W:{s.get('win_count', 0)} / L:{s.get('loss_count', 0)})\n"
-            f"{pos_line}{metrics}"
+            f"{pos_text}{metrics}"
         )
 
 
 def handle_command(text: str) -> None:
-    cmd = " ".join(text.strip().lower().split())
+    parts = text.strip().split()
+    cmd   = parts[0].lower() if parts else ""
+
     if cmd in ("/stop", "stop"):
         _trading_active.clear()
         log("🛑 Trading PAUSED via Telegram command.")
         tg("🛑 <b>Trading paused.</b> Settlement continues. Send /resume to restart.")
+
     elif cmd in ("/resume", "resume"):
         _trading_active.set()
         log("▶️ Trading RESUMED via Telegram command.")
         tg("▶️ <b>Trading resumed.</b>")
+
     elif cmd in ("/status", "status"):
         tg(_status_text())
+
     elif cmd in ("/recent", "recent", "/last5", "last5"):
         tg(recent_signals_text())
-    elif cmd in ("/settle yes", "settle yes"):
-        force_settle(True)
-    elif cmd in ("/settle no", "settle no"):
-        force_settle(False)
+
     elif cmd in ("/settle", "settle"):
-        tg("Usage: <b>/settle yes</b> or <b>/settle no</b>\n"
-           "Only use after confirming the market's result on Kalshi.")
+        # Accepted forms:
+        #   /settle yes
+        #   /settle no
+        #   /settle T0003 yes
+        #   /settle KXBTC-24DEC99-T12345 no
+        rest = parts[1:]
+        if len(rest) == 1 and rest[0].lower() in ("yes", "no"):
+            force_settle(None, rest[0].lower() == "yes")
+        elif len(rest) == 2 and rest[1].lower() in ("yes", "no"):
+            force_settle(rest[0], rest[1].lower() == "yes")
+        else:
+            tg("Usage: <b>/settle [trade_id] yes|no</b>\n"
+               "trade_id is optional when exactly one position is open.\n"
+               "Always verify the result on Kalshi first.")
+
     elif cmd in ("/recalc", "recalc"):
         with _state_lock:
             _state_ref["metrics_acc"] = acc_from_csv()
             save_state(_state_ref)
         tg(f"🔄 Metrics rebuilt from CSV.{_metrics_line(_state_ref)}")
+
     elif cmd in ("/help", "help", "/start"):
         tg(HELP_TEXT)
 
@@ -791,7 +848,6 @@ def poll_telegram_commands() -> None:
                 _last_update_id = update["update_id"]
                 msg     = update.get("message") or {}
                 chat_id = str((msg.get("chat") or {}).get("id", ""))
-                # Anyone who finds the bot can message it — only obey our chat.
                 if chat_id != str(TELEGRAM_CHAT_ID):
                     log(f"Telegram: ignored message from unauthorized chat {chat_id}")
                     continue
@@ -830,14 +886,14 @@ def sleep_until_next_minute() -> None:
 def startup_sync(state: dict) -> None:
     real_balance = fetch_kalshi_balance()
     if real_balance > 0:
-        if state.get("open_position") is None:
+        if not state.get("open_positions"):
             state["portfolio_value"]   = real_balance
             state["available_balance"] = real_balance
             log(f"  Startup: balance synced to ${real_balance:.2f}")
         else:
-            # Margin for the open position is already held on Kalshi's side.
+            n = len(state["open_positions"])
             state["available_balance"] = real_balance
-            log(f"  Startup: open position present — available_balance=${real_balance:.2f}, "
+            log(f"  Startup: {n} open position(s) — available_balance=${real_balance:.2f}, "
                 f"portfolio_value held at ${state['portfolio_value']:.2f} until settlement")
 
     try:
@@ -846,18 +902,25 @@ def startup_sync(state: dict) -> None:
             b["exchange_index"]: float(b["balance"])
             for b in balance_data.get("balance_breakdown", [])
         }
-        shard2_balance = breakdown.get(2, 0.0)
+        shard2_balance = breakdown.get(CRYPTO_EXCHANGE_INDEX, 0.0)
         shard0_balance = breakdown.get(0, 0.0)
-        log(f"  Shard balances: shard0=${shard0_balance:.2f}  shard2=${shard2_balance:.2f}")
+        log(f"  Shard balances: shard0=${shard0_balance:.2f}  "
+            f"shard{CRYPTO_EXCHANGE_INDEX}=${shard2_balance:.2f}")
 
         if shard2_balance < MIN_SHARD2_BALANCE and shard0_balance > MIN_SHARD2_BALANCE:
-            transfer_amount = min(shard0_balance * 0.80, shard0_balance - 20.0)
-            log(f"  Shard 2 underfunded — transferring ${transfer_amount:.2f} from shard 0")
-            transfer_to_shard(transfer_amount, from_shard=0, to_shard=2)
+            transfer_amount = min(
+                shard0_balance * SHARD2_TOPUP_RATIO,
+                shard0_balance - SHARD2_TOPUP_KEEP,
+            )
+            log(f"  Shard {CRYPTO_EXCHANGE_INDEX} underfunded — "
+                f"transferring ${transfer_amount:.2f} from shard 0")
+            transfer_to_shard(transfer_amount,
+                              from_shard=0, to_shard=CRYPTO_EXCHANGE_INDEX)
             time.sleep(2)
         elif shard2_balance < MIN_SHARD2_BALANCE:
-            log("  WARNING: shard 2 underfunded and shard 0 cannot top up")
-            tg("⚠️ <b>Shard 2 underfunded</b> — deposit more funds and restart.")
+            log(f"  WARNING: shard {CRYPTO_EXCHANGE_INDEX} underfunded and shard 0 cannot top up")
+            tg(f"⚠️ <b>Shard {CRYPTO_EXCHANGE_INDEX} underfunded [{MARKET_NAME}]</b>"
+               f" — deposit more funds and restart.")
     except Exception as e:
         log(f"  Shard balance check failed: {e}")
 
@@ -865,9 +928,9 @@ def startup_sync(state: dict) -> None:
 # ── One trading cycle ─────────────────────────────────────────────────────────
 
 class CycleContext:
-    """State that lives across cycles but not in the state file."""
+    """State that lives across cycles but is not persisted to disk."""
     def __init__(self) -> None:
-        self.stuck_alert_for: str | None = None
+        self.stuck_alert_for: set[str] = set()   # trade_ids already alerted
 
 
 def run_one_cycle(state: dict, dry_run: bool, ctx: CycleContext) -> str:
@@ -883,26 +946,28 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     in_window = window_open <= now < window_close
 
     # ── A. Always attempt settlement (even when paused) ───────────────────────
-    settled_row = settle_position(state, now)
-    if settled_row:
-        log_row(settled_row)
+    settled_rows = settle_positions(state, now)
+    for row in settled_rows:
+        log_row(row)
+        ctx.stuck_alert_for.discard(row["trade_id"])
+        announce_settlement(row, state)
+    if settled_rows:
         save_state(state)
-        ctx.stuck_alert_for = None
-        announce_settlement(settled_row, state)
 
-    # ── A2. Stuck-position alert ──────────────────────────────────────────────
-    pos = state.get("open_position")
-    if pos is not None:
+    # ── A2. Stuck-position alerts ─────────────────────────────────────────────
+    for pos in state.get("open_positions", []):
         pos_close = datetime.fromisoformat(pos["close_time"])
         if pos_close.tzinfo is None:
             pos_close = pos_close.replace(tzinfo=timezone.utc)
         overdue = (now - pos_close).total_seconds() / 60
-        if overdue > STUCK_POSITION_ALERT_MINUTES and ctx.stuck_alert_for != pos["trade_id"]:
+        if overdue > STUCK_POSITION_ALERT_MINUTES and pos["trade_id"] not in ctx.stuck_alert_for:
             log(f"  STUCK POSITION: {pos['ticker']} overdue by {overdue:.1f} min")
-            tg(f"⚠️ <b>Stuck position</b>\n"
+            tg(f"⚠️ <b>Stuck position [{MARKET_NAME}]</b>\n"
                f"{pos['ticker']} closed {overdue:.1f} min ago but hasn't settled.\n"
-               f"Check the result on Kalshi, then send <b>/settle yes</b> or <b>/settle no</b>.")
-            ctx.stuck_alert_for = pos["trade_id"]
+               f"Check the result on Kalshi, then send:\n"
+               f"<b>/settle {pos['trade_id']} yes</b>  or  "
+               f"<b>/settle {pos['trade_id']} no</b>")
+            ctx.stuck_alert_for.add(pos["trade_id"])
 
     # ── B. Pause ──────────────────────────────────────────────────────────────
     if not _trading_active.is_set():
@@ -911,24 +976,20 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
 
     # ── C. Window ─────────────────────────────────────────────────────────────
     if not in_window:
+        n_open = len(state.get("open_positions", []))
         log(f"  Outside window "
             f"({'opens ' + window_open.strftime('%H:%M UTC') if now < window_open else 'closed'})"
-            f"  | position open: {bool(state['open_position'])}")
+            f"  | open positions: {n_open}")
         return "sleep"
 
+    n_open = len(state.get("open_positions", []))
     log(f"\n[{now.strftime('%H:%M:%S UTC')}] "
-        f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}")
+        f"Window {window_open.strftime('%H:%M')}–{window_close.strftime('%H:%M UTC')}  "
+        f"open positions: {n_open}")
 
-    # ── D. Already holding ────────────────────────────────────────────────────
-    if state["open_position"] is not None:
-        pos = state["open_position"]
-        log(f"  Holding: {pos['direction']} {pos['n_contracts']} contracts "
-            f"[{pos['ticker']}] — skipping signal.")
-        return "sleep"
-
-    # ── E. Reconcile balance with Kalshi before sizing ────────────────────────
-    # No position is open here, so all cash is both portfolio and available.
-    # One authoritative fetch per cycle removes any accumulated drift.
+    # ── E. Reconcile available_balance with Kalshi before sizing ─────────────
+    # No "already holding → skip" block; the balance check (step I) naturally
+    # prevents over-allocation. Per-ticker dedup happens after the signal (step F).
     if not dry_run:
         real_balance = fetch_kalshi_balance()
         if real_balance <= 0:
@@ -936,10 +997,11 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
             return "sleep"
         drift = real_balance - state["available_balance"]
         if abs(drift) > 0.01:
-            log(f"  BALANCE: reconciled ${state['available_balance']:.2f} → "
+            log(f"  BALANCE: reconciled available ${state['available_balance']:.2f} → "
                 f"${real_balance:.2f} (drift {drift:+.2f})")
-        state["portfolio_value"]   = real_balance
         state["available_balance"] = real_balance
+        if not state.get("open_positions"):
+            state["portfolio_value"] = real_balance
 
     # ── F. Signal ─────────────────────────────────────────────────────────────
     try:
@@ -950,7 +1012,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     except Exception as exc:
         msg = f"Signal error: {type(exc).__name__}: {exc}"
         log(f"  ERROR {msg}")
-        tg(f"⚠️ <b>Signal error</b>\n{msg}")
+        tg(f"⚠️ <b>Signal error [{MARKET_NAME}]</b>\n{msg}")
         return "sleep"
 
     decision = signal.get("decision", "PASS")
@@ -960,6 +1022,16 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
 
     if decision == "PASS":
         log_pass(now, signal, signal.get("reason", ""), state)
+        return "sleep"
+
+    # ── D. Per-ticker dedup ───────────────────────────────────────────────────
+    # Prevents doubling up if the same ticker is already open (e.g. settlement
+    # is delayed from the previous window).
+    ticker = signal["ticker"]
+    if any(p["ticker"] == ticker for p in state.get("open_positions", [])):
+        reason = f"Already holding {ticker}"
+        log(f"  {reason} — skipping")
+        log_pass(now, signal, reason, state)
         return "sleep"
 
     direction   = decision
@@ -1071,7 +1143,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         fill_price /= 100.0
 
     actual_allocation = fill_count * (fill_price if is_buy else (1.0 - fill_price))
-    actual_fee        = kalshi_taker_fee(fill_count, fill_price)   # exact, not pro-rated
+    actual_fee        = kalshi_taker_fee(fill_count, fill_price)
 
     trade_id = f"T{state['next_trade_id']:04d}"
     position = {
@@ -1100,7 +1172,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         "calibration_version": signal.get("calibration_version", ""),
     }
 
-    state["open_position"]  = position
+    state["open_positions"].append(position)
     state["next_trade_id"] += 1
 
     # ── K. Post-fill balance reconciliation ───────────────────────────────────
@@ -1115,18 +1187,21 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     mode = "DRY RUN" if dry_run else "LIVE"
     log_trade_opened(state, signal, position)
     log(f"\n  → ORDER PLACED [{mode}]: {direction}  {fill_count} contracts @ {fill_price:.4f}  "
-        f"[{signal['ticker']}]  order_id={order_id}  trade_id={trade_id}")
+        f"[{signal['ticker']}]  order_id={order_id}  trade_id={trade_id}  "
+        f"total open: {len(state['open_positions'])}")
     tg(
-        f"📈 <b>Position opened [{mode}]</b>\n"
+        f"📈 <b>Position opened [{mode}] [{MARKET_NAME}]</b>\n"
+        f"Trade ID: {trade_id}\n"
         f"Ticker: {signal['ticker']}\n"
         f"Direction: <b>{direction}</b>\n"
-        f"Strike: ${signal['strike']:,.2f}  |  ETH: ${signal['origin_price']:,.2f}\n"
+        f"Strike: ${signal['strike']:,.2f}  |  BTC: ${signal['origin_price']:,.2f}\n"
         f"Model P(YES): {signal['model_prob']:.1%}  "
         f"[{signal['prob_low']:.1%}, {signal['prob_high']:.1%}]  ({signal.get('vol_bucket', '-')})\n"
         f"Fill: {fill_count} contracts @ {fill_price:.4f}\n"
         f"Net edge: {signal['net_edge']:+.1%}\n"
         f"Order ID: {order_id}\n"
-        f"Closes: {signal['close_time'].strftime('%H:%M UTC')}"
+        f"Closes: {signal['close_time'].strftime('%H:%M UTC')}\n"
+        f"Total open: {len(state['open_positions'])}"
     )
     return "sleep"
 
@@ -1140,7 +1215,7 @@ def run(state: dict, dry_run: bool = False) -> None:
 
     mode = "DRY RUN" if dry_run else "LIVE"
     log(f"{'=' * 65}")
-    log(f"LIVE TRADER STARTED [{mode}]  —  KXETH15M")
+    log(f"LIVE TRADER STARTED [{mode}]  —  {MARKET_NAME}")
     log(f"Portfolio : ${state['portfolio_value']:,.2f}")
     log(f"Results   : {TRADES_CSV}")
     log(f"{'=' * 65}")
@@ -1152,7 +1227,7 @@ def run(state: dict, dry_run: bool = False) -> None:
         save_state(state)
 
     tg(
-        f"🚀 <b>Live trader started [{mode}]</b>\n"
+        f"🚀 <b>Live trader started [{mode}] [{MARKET_NAME}]</b>\n"
         f"Portfolio: <b>${state['portfolio_value']:,.2f}</b>\n"
         f"Trades so far: {state['trade_count']} "
         f"(W:{state['win_count']} / L:{state['loss_count']})\n"
@@ -1174,7 +1249,8 @@ def run(state: dict, dry_run: bool = False) -> None:
             crashes += 1
             log(f"UNHANDLED EXCEPTION ({crashes}/{MAX_CONSECUTIVE_CRASHES}): "
                 f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}")
-            tg(f"🔥 <b>Cycle crashed</b> ({crashes}/{MAX_CONSECUTIVE_CRASHES})\n"
+            tg(f"🔥 <b>Cycle crashed [{MARKET_NAME}]</b> "
+               f"({crashes}/{MAX_CONSECUTIVE_CRASHES})\n"
                f"{type(exc).__name__}: {str(exc)[:300]}")
             try:
                 with _state_lock:
@@ -1184,7 +1260,8 @@ def run(state: dict, dry_run: bool = False) -> None:
             if crashes >= MAX_CONSECUTIVE_CRASHES and _trading_active.is_set():
                 _trading_active.clear()
                 log("🛑 Trading auto-paused after repeated crashes.")
-                tg(f"🛑 <b>Trading auto-paused</b> after {crashes} consecutive crashes.\n"
+                tg(f"🛑 <b>Trading auto-paused [{MARKET_NAME}]</b> after {crashes} "
+                   f"consecutive crashes.\n"
                    f"Settlement keeps running. Fix the issue, then /resume.")
             time.sleep(CRASH_RETRY_SECONDS)
             continue
@@ -1198,12 +1275,11 @@ def run(state: dict, dry_run: bool = False) -> None:
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def _handle_sigterm(signum, frame):
-    # systemd stop sends SIGTERM; turn it into a clean shutdown path.
     raise KeyboardInterrupt
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="KXETH15M live trader")
+    parser = argparse.ArgumentParser(description=f"Live trader — {MARKET_NAME}")
     parser.add_argument("--reset",   action="store_true",
                         help="Wipe state and re-sync balance from Kalshi.")
     parser.add_argument("--dry-run", action="store_true",
@@ -1218,7 +1294,8 @@ def main() -> None:
     else:
         state = load_state()
         log(f"Resuming. Portfolio: ${state['portfolio_value']:,.2f}  "
-            f"Trades: {state['trade_count']}  Next ID: T{state['next_trade_id']:04d}")
+            f"Trades: {state['trade_count']}  Next ID: T{state['next_trade_id']:04d}  "
+            f"Open positions: {len(state.get('open_positions', []))}")
 
     try:
         run(state, dry_run=args.dry_run)
@@ -1226,7 +1303,7 @@ def main() -> None:
         log("Shutdown requested.")
         with _state_lock:
             save_state(state)
-        tg("🛑 <b>Trader stopped</b> (shutdown requested).")
+        tg(f"🛑 <b>Trader stopped [{MARKET_NAME}]</b> (shutdown requested).")
 
 
 if __name__ == "__main__":
