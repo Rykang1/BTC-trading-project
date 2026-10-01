@@ -982,8 +982,8 @@ def get_signal(
             edge_at_prices[f"ask+{int(round(offset * 100))}c"] = round(
                 compute_edges(prob_low, prob_high, yes_bid, test_ask)[1], 4)
         else:
-            test_bid = max(yes_bid - offset, 0.01)
-            edge_at_prices[f"bid-{int(round(offset * 100))}c"] = round(
+            test_bid = max(yes_bid - 0.01 - offset, 0.01)
+            edge_at_prices[f"bid-1c-{int(round(offset * 100))}c"] = round(
                 compute_edges(prob_low, prob_high, test_bid, yes_ask)[3], 4)
 
     return {
