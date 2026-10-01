@@ -497,14 +497,14 @@ def place_order(
 ) -> dict | None:
     side      = "bid" if action == "buy" else "ask"
     price_str = f"{price_dollars:.2f}"
-    client_id = str(uuid.uuid4())
     body = {
         "ticker":                     ticker,
-        "client_order_id":            client_id,
+        "client_order_id":            str(uuid.uuid4()),
         "side":                       side,
         "count":                      str(int(n_contracts)),
         "price":                      price_str,
-        "time_in_force":              "gtc",
+        "time_in_force":              "good_till_canceled",
+        "expiration_time":            int(time.time()) + ORDER_FILL_TIMEOUT_SECONDS,
         "self_trade_prevention_type": "taker_at_cross",
         "exchange_index":             CRYPTO_EXCHANGE_INDEX,
     }
@@ -524,58 +524,26 @@ def place_order(
     try:
         resp     = kalshi_post("/portfolio/events/orders", body)
         order_id = resp.get("order_id", "unknown")
-        log(f"  ORDER PLACED: id={order_id}  waiting up to {ORDER_FILL_TIMEOUT_SECONDS}s for fill...")
+        log(f"  ORDER PLACED: id={order_id}  waiting {ORDER_FILL_TIMEOUT_SECONDS}s for fill...")
+        time.sleep(ORDER_FILL_TIMEOUT_SECONDS)
 
-        # Poll for fill
-        deadline = time.time() + ORDER_FILL_TIMEOUT_SECONDS
-        while time.time() < deadline:
-            time.sleep(1)
-            try:
-                status     = kalshi_get(f"/portfolio/orders/{order_id}", auth=True)
-                order      = status.get("order", status)
-                fill_count = int(float(order.get("fill_count", 0)))
-                remaining  = int(float(order.get("remaining_count", n_contracts)))
-                fill_price = order.get("average_price") or order.get("price") or price_str
-                log(f"  ORDER POLL: filled={fill_count}/{n_contracts}  remaining={remaining}")
-                if remaining == 0:
-                    log(f"  ORDER FILLED: id={order_id}  fill_count={fill_count}  fill_price={fill_price}")
-                    return {
-                        "order_id":           order_id,
-                        "fill_count":         fill_count,
-                        "remaining_count":    0,
-                        "average_fill_price": fill_price,
-                        "price":              fill_price,
-                    }
-            except Exception as e:
-                log(f"  ORDER POLL error: {e}")
+        status     = kalshi_get(f"/portfolio/orders/{order_id}", auth=True)
+        order      = status.get("order", status)
+        fill_count = int(float(order.get("fill_count", 0)))
+        fill_price = order.get("average_price") or order.get("price") or price_str
 
-        # Timeout — cancel the order
-        log(f"  ORDER TIMEOUT: cancelling {order_id} after {ORDER_FILL_TIMEOUT_SECONDS}s")
-        try:
-            kalshi_delete(f"/portfolio/orders/{order_id}")
-            log(f"  ORDER CANCELLED: {order_id}")
-        except Exception as e:
-            log(f"  ORDER CANCEL error (may already be filled or dead): {e}")
+        if fill_count == 0:
+            log(f"  ORDER EXPIRED: no fill in {ORDER_FILL_TIMEOUT_SECONDS}s")
+            return None
 
-        # Final status check after cancel
-        try:
-            status     = kalshi_get(f"/portfolio/orders/{order_id}", auth=True)
-            order      = status.get("order", status)
-            fill_count = int(float(order.get("fill_count", 0)))
-            fill_price = order.get("average_price") or order.get("price") or price_str
-            if fill_count > 0:
-                log(f"  ORDER PARTIAL FILL: {fill_count}/{n_contracts} contracts filled before cancel")
-                return {
-                    "order_id":           order_id,
-                    "fill_count":         fill_count,
-                    "remaining_count":    n_contracts - fill_count,
-                    "average_fill_price": fill_price,
-                    "price":              fill_price,
-                }
-        except Exception as e:
-            log(f"  ORDER final status check error: {e}")
-
-        return None
+        log(f"  ORDER FILLED: {fill_count}/{n_contracts} @ {fill_price}")
+        return {
+            "order_id":           order_id,
+            "fill_count":         fill_count,
+            "remaining_count":    n_contracts - fill_count,
+            "average_fill_price": fill_price,
+            "price":              fill_price,
+        }
 
     except requests.HTTPError as e:
         log(f"  ORDER ERROR: {e.response.status_code} {e.response.text}")
@@ -586,7 +554,6 @@ def place_order(
         log(f"  ORDER ERROR: {type(e).__name__}: {e}")
         tg(f"⚠️ <b>Order error [{MARKET_NAME}]</b>\n{type(e).__name__}: {e}")
         return None
-
 
 # ── Settlement ────────────────────────────────────────────────────────────────
 
