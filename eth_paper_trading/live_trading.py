@@ -64,7 +64,7 @@ LOG_FILE    = RESULTS_DIR / "live_log.txt"
 # ── Config ────────────────────────────────────────────────────────────────────
 # ⚠️  Per-market: review every constant in this block before deploying a new instance.
 
-MARKET_NAME                  = "KXBTC15M"   # ← rename for each market instance
+MARKET_NAME                  = "KXETH15M"   # ← rename for each market instance
 CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard Kalshi binary
 RUN_DELAY_SECONDS            = 75            # wait after window boundary before first signal
 WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
@@ -80,7 +80,7 @@ RECENT_SIGNALS_MAX           = 5
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 # ── Shared runtime state ──────────────────────────────────────────────────────
