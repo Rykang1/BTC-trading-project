@@ -504,7 +504,7 @@ def place_order(
         "side":                       side,
         "count":                      str(int(n_contracts)),
         "price":                      price_str,
-        "time_in_force":              "good_till_cancelled",
+        "time_in_force":              "gtc",
         "self_trade_prevention_type": "taker_at_cross",
         "exchange_index":             CRYPTO_EXCHANGE_INDEX,
     }
