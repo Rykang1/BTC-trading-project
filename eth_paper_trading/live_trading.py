@@ -69,7 +69,7 @@ CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard K
 RUN_DELAY_SECONDS            = 75            # wait after window boundary before first signal
 WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
 RECHECK_AFTER_SECONDS        = 4
-ORDER_FILL_TIMEOUT_SECONDS   = 5
+ORDER_FILL_TIMEOUT_SECONDS   = 10
 STUCK_POSITION_ALERT_MINUTES = 5.0
 MAX_CONSECUTIVE_CRASHES      = 10
 CRASH_RETRY_SECONDS          = 10
@@ -1138,7 +1138,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         price_dollars=trade_price, dry_run=dry_run,
     )
     if order_resp is None:
-        reason = "Zero fill — IOC order not taken at this price"
+        reason = "Order expired unfilled after timeout"
         log(f"  {reason}")
         log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
@@ -1146,7 +1146,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
     order_id   = order_resp.get("order_id", "unknown")
     fill_count = int(float(order_resp.get("fill_count", n_contracts)))
     if fill_count <= 0:
-        reason = "Zero fill — IOC order not taken at this price"
+        reason = "Order expired unfilled after timeout"
         log(f"  {reason}")
         log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
