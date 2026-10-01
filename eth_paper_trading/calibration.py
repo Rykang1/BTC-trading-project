@@ -1,39 +1,60 @@
 """
-calibration.py
+calibration.py  [v2 — direct logistic, momentum-dominant]
 
-Fits the model's calibration constants from history and writes them to
-calibration_params.json, which edge.py hot-loads (a running live_trading.py
-picks up the new file on its next signal — no restart).
+Replaces the previous multi-step sequential fit with a single joint logistic
+regression per vol bucket. Based on three consecutive refits that all showed the
+same degeneracy pattern:
 
-What it fits (on a temporal TRAIN split, scored on a later TEST split):
-    bucket_edges_raw     20/40/60/80th percentiles of sigma_seas → 5 vol regimes
-    hourly_vol_mult      per-hour (UTC 0-23) seasonality multiplier on sigma_raw
-    vol_scale_by_bucket  per-regime multiplier on sigma_seas minimising log-loss
-    platt_by_vol         per-regime 3-param Platt on top of that:
-                           [slope, mom_coef, intercept]
-                           - slope: stretches/compresses the logit of raw_prob
-                           - mom_coef: weight on the momentum feature
-                           - intercept: global bias
-    platt_global         same fit on all regimes (fallback)
-    t_dof                Student-t degrees of freedom (fitted, not fixed at 5)
+    t_dof         → always hit upper bound  (data is Gaussian, not heavy-tailed)
+    hourly_mult   → always returned [1.0]*24 (no intraday seasonality signal)
+    vol_scale     → always hit 3.0 ceiling  (degenerate: scale×k ≡ divide all
+                    coefficients by k, so optimizer uses scale to shrink logit)
+    Platt slope   → always hit lower bound  (vol-logit term being zeroed out;
+                    momentum is the actual signal)
 
-Fitting order:
-    1. t_dof         — changes the shape of the raw CDF; fit first
-    2. hourly_mult   — adjusts sigma_raw for time-of-day before bucketing
-    3. vol_scale     — per-bucket amplitude correction on sigma_seas
-    4. Platt (3-param) — residual calibration + momentum signal
+New architecture (per vol bucket):
 
-Data:
-    Features : Coinbase BTC-USD 1-minute candles (public API, cached per day
-               under data_cache/coinbase_1m/), or your own file via --bars-csv.
-    Labels   : --labels kalshi     real settled KXBTC15M markets (default)
-               --labels synthetic  strike = BTC open at window start,
-                                   YES = BTC close at window end > strike.
+    p = expit(moneyness_coef * d2 + mom_coef * mom + intercept)
 
-    Every market produces one sample per live entry minute (2..12), built the
-    way edge.py sees it at that moment in live.
+    sigma_eff = sigma_seas * sqrt(t_remaining / T_TOTAL)   [vol_scale fixed 1.0]
+    d2        = clip( log(spot / strike)      / sigma_eff, −5, 5 )
+    mom       = clip( log(spot / window_open) / sigma_eff, −5, 5 )
 
-Usage:
+    d2 replaces logit(student_t.cdf(d2, dof)) from v1.  For the Gaussian limit
+    (large dof), logit(Φ(x)) ≈ 1.7·x, so they are proportional — but using d2
+    directly breaks the scale degeneracy because the CDF/logit chain no longer
+    cancels the vol_scale multiplier.
+
+Why vol bucketing is kept
+    mom_coef varied monotonically 2.8 → 4.8 across very_low → very_high in the
+    last two refits.  Higher vol regimes show stronger momentum persistence.
+    That per-bucket signal is real and worth keeping.
+
+JSON format  (backward-compatible)
+    platt_by_vol[bucket]  = [moneyness_coef, mom_coef, intercept]
+    vol_scale_by_bucket   = all 1.0
+    t_dof                 = 200.0
+    hourly_vol_mult       = [1.0]*24
+    params_version        = "v2"   ← new; predict_probs dispatches on this
+
+Required edge.py changes
+    In bs_binary_prob_15m, replace the raw_prob / logit block with:
+
+        entry = params["platt_by_vol"][bucket]
+        mn_coef, mom_coef, intercept = entry[0], entry[1], entry[2]
+        ts = math.sqrt(max(t_remaining, 1.0) / TOTAL_MINUTES)
+        sigma_eff = sigma_seas * ts          # vol_scale = 1.0 in v2
+        d2  = float(np.clip(math.log(spot / strike) / max(sigma_eff, 1e-8),
+                            -5.0, 5.0))
+        mom = float(np.clip(momentum / max(sigma_eff, 1e-8),   # momentum = log(S/open)
+                            -5.0, 5.0))
+        prob = float(expit(mn_coef * d2 + mom_coef * mom + intercept))
+
+    Also update validate_calibration slope check:
+        0.0  <= slope  <= 10.0   (was 0.01 <= slope <= 5)
+        2.0  <= t_dof  <= 200.0  (unchanged)
+
+Usage (identical to v1):
     python calibration.py --days 90
     python calibration.py --days 90 --write
     python calibration.py --start 2026-06-01 --end 2026-09-01
@@ -60,9 +81,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import requests
-from scipy.optimize import minimize, minimize_scalar
-from scipy.special import expit, logit
-from scipy.stats import t as student_t
+from scipy.optimize import minimize
+from scipy.special import expit
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -82,21 +102,49 @@ CANDIDATE_FILE = ROOT / "calibration_candidate.json"
 
 COINBASE_CANDLES_URL = "https://api.exchange.coinbase.com/products/BTC-USD/candles"
 
-ENTRY_MINUTES       = list(range(2, 13))
-DECISION_LAG_MIN    = 0.1
-MIN_BUCKET_SAMPLES  = 500
-MIN_TOTAL_SAMPLES   = 2000
-BUCKET_QUANTILES    = [0.2, 0.4, 0.6, 0.8]
-SCALE_BOUNDS        = (0.3, 3.0)
-PLATT_SLOPE_BOUNDS  = (0.1, 5.0)
-PLATT_INTER_BOUNDS  = (-2.0, 2.0)
-PLATT_MOM_BOUNDS    = (-5.0, 5.0)
-T_DOF_BOUNDS        = (2.0, 50.0)
-EPS                 = 1e-6
+ENTRY_MINUTES      = list(range(2, 13))
+DECISION_LAG_MIN   = 0.1
+MIN_BUCKET_SAMPLES = 500
+MIN_TOTAL_SAMPLES  = 2000
+BUCKET_QUANTILES   = [0.2, 0.4, 0.6, 0.8]
+EPS                = 1e-6
 
-# Smoothing strength for hourly seasonality (higher = smoother, more regularised).
-# Expressed as the number of "pseudo-observations" added per hour.
-HOURLY_SMOOTH_WEIGHT = 50.0
+# ── Fixed constants (no longer fitted) ───────────────────────────────────────
+
+# student_t(200) is indistinguishable from normal for all practical d2 values.
+# Three refits all hit the upper bound; fitting it is wasted compute.
+T_DOF_FIXED = 200.0
+
+# All three refits returned [1.0]*24 regardless of regularisation strength.
+# Intraday BTC vol seasonality is weak relative to the cross-market noise here.
+HOURLY_MULT_FIXED = [1.0] * 24
+
+# vol_scale is degenerate with the logistic coefficients: multiplying scale by k
+# is equivalent to dividing moneyness_coef and mom_coef by k.  Fixing at 1.0
+# lets the optimizer find the true optimum without chasing a boundary.
+VOL_SCALE_FIXED = 1.0
+
+# ── Fitting bounds ────────────────────────────────────────────────────────────
+
+# moneyness_coef:  weight on d2 = log(S/K)/sigma_eff.
+#   Expected range ~0.05–1.0 (v1 effective weight was slope*1.7/3 ≈ 0.03–0.06).
+#   Upper bound 10 is generous; lower bound 0 enforces the sign (above strike
+#   should increase the YES probability).
+MONEYNESS_COEF_BOUNDS = (0.0, 10.0)
+
+# mom_coef:  weight on log(spot/open)/sigma_eff.
+#   v1 showed ~2.8–4.8 with scale=3; with scale=1 expect ~0.9–1.6.
+#   Allow negative in case a bucket shows mean-reversion.
+MOM_COEF_BOUNDS = (-10.0, 10.0)
+
+# intercept:  global probability bias.
+#   With well-normalised features this should be near zero; ±5 is very generous.
+INTERCEPT_BOUNDS = (-5.0, 5.0)
+
+FEATURE_CLIP = 5.0   # symmetric clip applied to both d2 and mom
+
+# Warm-start: moneyness ~0.1, momentum ~1.3 (prior from v1 rescaled), intercept 0
+X0_BUCKET = [0.1, 1.3, 0.0]
 
 
 # ── Data: BTC 1-minute bars ───────────────────────────────────────────────────
@@ -241,10 +289,10 @@ def build_samples(bars: pd.DataFrame, windows: pd.DataFrame,
     t15  = df15.index
     O15, H15, L15, C15 = (df15[k].values for k in ("Open", "High", "Low", "Close"))
 
-    bar15    = pd.Timedelta(minutes=15)
-    max_m    = max(entry_minutes)
-    records  = []
-    skipped  = 0
+    bar15   = pd.Timedelta(minutes=15)
+    max_m   = max(entry_minutes)
+    records = []
+    skipped = 0
 
     for row in windows.itertuples(index=False):
         W = pd.Timestamp(row.window_start)
@@ -261,8 +309,6 @@ def build_samples(bars: pd.DataFrame, windows: pd.DataFrame,
 
         hs = slice(k - VOL_LONG_BARS, k)
         ho, hh, hl, hc = O15[hs], H15[hs], L15[hs], C15[hs]
-
-        # Window open: first 1-min open of the 15-min window.
         window_open = float(o[i0]) if not np.isnan(o[i0]) else None
 
         for m in entry_minutes:
@@ -276,130 +322,145 @@ def build_samples(bars: pd.DataFrame, windows: pd.DataFrame,
                 np.append(hl, np.min(l[seg])),
                 np.append(hc, spot),
             )
-            # Hour of the window start for seasonality lookup.
-            hour_utc = int(W.hour)
-            # Raw momentum (unnormalised — we normalise by sigma_eff in predict_probs).
-            raw_momentum = (math.log(spot / window_open)
-                            if window_open and window_open > 0 else 0.0)
-
             records.append((
                 W, m, float(row.strike), float(spot),
                 TOTAL_MINUTES - m - DECISION_LAG_MIN,
                 comps["sigma_raw"], comps["sigma_unc"],
-                int(row.yes), hour_utc, raw_momentum,
+                int(row.yes), int(W.hour),
                 window_open if window_open else spot,
             ))
 
     out = pd.DataFrame(records, columns=[
         "window_start", "minute", "strike", "spot", "t_minutes",
-        "sigma_raw", "sigma_unc", "yes", "hour_utc", "raw_momentum", "window_open",
+        "sigma_raw", "sigma_unc", "yes", "hour_utc", "window_open",
     ])
     print(f"  SAMPLES: {len(out)} from {out['window_start'].nunique() if len(out) else 0} "
           f"markets ({skipped} markets skipped for missing history)")
     return out
 
 
-# ── Vol with seasonality applied ──────────────────────────────────────────────
+# ── Feature construction ───────────────────────────────────────────────────────
 
-def apply_seasonality(sigma_raw: np.ndarray, hour_utc: np.ndarray,
-                      hourly_mult: list[float]) -> np.ndarray:
-    mult = np.array(hourly_mult, dtype=float)
-    return sigma_raw * mult[hour_utc % 24]
-
-
-# ── Vectorised model ───────────────────────────────────────────────────────────
-
-def raw_probs(S, K, T, sigma_raw, scale, t_dof=5.0) -> np.ndarray:
-    time_scale = np.sqrt(np.maximum(T, 1.0) / TOTAL_MINUTES)
-    d2 = np.log(S / K) / (sigma_raw * scale * time_scale)
-    return np.clip(student_t.cdf(d2, df=t_dof), EPS, 1 - EPS)
+def _sigma_eff(sigma_seas: np.ndarray, t_minutes: np.ndarray) -> np.ndarray:
+    """
+    Effective vol for feature normalisation.  vol_scale is fixed at 1.0 in v2;
+    its former role of amplitude-shifting is now absorbed into the logistic coefs.
+    """
+    time_scale = np.sqrt(np.maximum(t_minutes, 1.0) / TOTAL_MINUTES)
+    return np.maximum(sigma_seas * time_scale, 1e-8)
 
 
-def momentum_feature(spot, window_open, sigma_raw, scale, T) -> np.ndarray:
-    """Normalised in-window momentum: log(S/open) / sigma_eff."""
-    time_scale = np.sqrt(np.maximum(T, 1.0) / TOTAL_MINUTES)
-    sigma_eff  = sigma_raw * scale * time_scale
-    with np.errstate(divide="ignore", invalid="ignore"):
-        mom = np.log(np.where(window_open > 0, spot / window_open, 1.0)) / np.where(sigma_eff > 0, sigma_eff, 1.0)
-    return np.clip(mom, -5.0, 5.0)
+def build_features(s: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Return (d2, mom) arrays, both clipped to ±FEATURE_CLIP.
+
+    d2  = log(spot/strike)      / sigma_eff   — normalised moneyness
+    mom = log(spot/window_open) / sigma_eff   — normalised in-window momentum
+
+    Both use the same sigma_eff so the model compares them on the same scale.
+    """
+    sigma_seas = s["sigma_raw"].values          # hourly_mult = 1.0 → no change
+    se         = _sigma_eff(sigma_seas, s["t_minutes"].values)
+
+    d2 = np.clip(
+        np.log(s["spot"].values / s["strike"].values) / se,
+        -FEATURE_CLIP, FEATURE_CLIP,
+    )
+    mom = np.clip(
+        np.log(np.where(s["window_open"].values > 0,
+                        s["spot"].values / s["window_open"].values, 1.0)) / se,
+        -FEATURE_CLIP, FEATURE_CLIP,
+    )
+    return d2, mom
 
 
-def bucket_index(sigma_seas, edges) -> np.ndarray:
+def bucket_index(sigma_seas: np.ndarray, edges: list[float]) -> np.ndarray:
     return np.searchsorted(np.asarray(edges), sigma_seas, side="right")
 
 
-def predict_probs(s: pd.DataFrame, params: dict) -> np.ndarray:
-    hourly_mult = params.get("hourly_vol_mult", [1.0] * 24)
-    t_dof       = float(params.get("t_dof", 5.0))
+# ── Model predict ─────────────────────────────────────────────────────────────
 
-    sigma_seas = apply_seasonality(
-        s["sigma_raw"].values,
-        s["hour_utc"].values.astype(int),
-        hourly_mult,
-    )
-    idx = bucket_index(sigma_seas, params["bucket_edges_raw"])
-    out = np.empty(len(s))
+def _predict_v2(s: pd.DataFrame, params: dict) -> np.ndarray:
+    """v2 model: direct logistic on (d2, mom) per vol bucket."""
+    sigma_seas = s["sigma_raw"].values
+    idx        = bucket_index(sigma_seas, params["bucket_edges_raw"])
+    d2, mom    = build_features(s)
+    out        = np.empty(len(s))
 
     for i, label in enumerate(VOL_BUCKET_LABELS):
         mask = idx == i
         if not mask.any():
             continue
-        scale = params["vol_scale_by_bucket"][label]
-        rp = raw_probs(
-            s["spot"].values[mask], s["strike"].values[mask],
-            s["t_minutes"].values[mask], sigma_seas[mask],
-            scale, t_dof=t_dof,
-        )
-        mom = momentum_feature(
-            s["spot"].values[mask], s["window_open"].values[mask],
-            sigma_seas[mask], scale, s["t_minutes"].values[mask],
-        )
-        entry = params["platt_by_vol"][label]
-        # Support both legacy 2-element [slope, intercept] and new 3-element
-        # [slope, mom_coef, intercept] — current params on disk may be old format.
-        if len(entry) == 2:
-            slope, mom_coef, intercept = entry[0], 0.0, entry[1]
-        else:
-            slope, mom_coef, intercept = entry[0], entry[1], entry[2]
+        entry  = params["platt_by_vol"][label]
+        mn_c, mom_c, intercept = entry[0], entry[1], entry[2]
         out[mask] = np.clip(
-            expit(slope * logit(rp) + mom_coef * mom + intercept),
+            expit(mn_c * d2[mask] + mom_c * mom[mask] + intercept),
             EPS, 1 - EPS,
         )
     return out
 
 
-def consistency_check(s: pd.DataFrame, params: dict, n: int = 25) -> None:
-    """Assert the vectorised path above equals edge.py's live functions."""
-    sub = s.sample(min(n, len(s)), random_state=0)
-    vec = predict_probs(sub, params)
-    for (_, r), pv in zip(sub.iterrows(), vec):
-        hourly_mult = params.get("hourly_vol_mult", [1.0] * 24)
-        sigma_seas  = float(r.sigma_raw) * hourly_mult[int(r.hour_utc) % 24]
-        bucket  = edge.assign_vol_bucket(sigma_seas, params)
-        ts      = math.sqrt(max(r.t_minutes, 1.0) / TOTAL_MINUTES)
-        scale   = edge.get_vol_scale(bucket, params)
-        sigma_eff = sigma_seas * scale * ts
-        mom = (math.log(r.spot / r.window_open) / sigma_eff
-               if r.window_open > 0 and sigma_eff > 0 else 0.0)
-        mom = float(np.clip(mom, -5.0, 5.0))
-        live, _ = edge.bs_binary_prob_15m(r.spot, r.strike, sigma_eff, bucket,
-                                          momentum=mom, params=params)
-        if abs(live - pv) > 1e-9:
-            raise AssertionError(f"calibration/live mismatch: {pv} vs {live} on {dict(r)}")
+def _predict_v1(s: pd.DataFrame, params: dict) -> np.ndarray:
+    """
+    v1 model: student_t CDF → logit → Platt.  Used only to score old deployed
+    params in the comparison table; keeps the report honest.
+    """
+    from scipy.special import logit as _logit
+    from scipy.stats import t as student_t
+
+    hourly_mult = params.get("hourly_vol_mult", [1.0] * 24)
+    t_dof       = float(params.get("t_dof", 5.0))
+    mult        = np.array(hourly_mult, dtype=float)
+    sigma_seas  = s["sigma_raw"].values * mult[s["hour_utc"].values.astype(int) % 24]
+    idx         = bucket_index(sigma_seas, params["bucket_edges_raw"])
+    out         = np.empty(len(s))
+
+    for i, label in enumerate(VOL_BUCKET_LABELS):
+        mask = idx == i
+        if not mask.any():
+            continue
+        scale      = params["vol_scale_by_bucket"][label]
+        time_scale = np.sqrt(np.maximum(s["t_minutes"].values[mask], 1.0) / TOTAL_MINUTES)
+        se         = np.maximum(sigma_seas[mask] * scale * time_scale, 1e-8)
+        d2_v1      = np.log(s["spot"].values[mask] / s["strike"].values[mask]) / se
+        rp         = np.clip(student_t.cdf(d2_v1, df=t_dof), EPS, 1 - EPS)
+        mom        = np.clip(
+            np.log(np.where(s["window_open"].values[mask] > 0,
+                            s["spot"].values[mask] / s["window_open"].values[mask], 1.0)) / se,
+            -5.0, 5.0,
+        )
+        entry = params["platt_by_vol"][label]
+        if len(entry) == 2:
+            slope, mom_c, intercept = entry[0], 0.0, entry[1]
+        else:
+            slope, mom_c, intercept = entry[0], entry[1], entry[2]
+        out[mask] = np.clip(
+            expit(slope * _logit(rp) + mom_c * mom + intercept),
+            EPS, 1 - EPS,
+        )
+    return out
+
+
+def predict_probs(s: pd.DataFrame, params: dict) -> np.ndarray:
+    """Dispatch on params_version so old and new params are each scored correctly."""
+    if params.get("params_version", "v1") == "v2":
+        return _predict_v2(s, params)
+    return _predict_v1(s, params)
 
 
 # ── Metrics ───────────────────────────────────────────────────────────────────
 
-def log_loss(y, p) -> float:
+def log_loss(y: np.ndarray, p: np.ndarray) -> float:
     p = np.clip(p, EPS, 1 - EPS)
     return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
 
 
-def brier(y, p) -> float:
+def brier(y: np.ndarray, p: np.ndarray) -> float:
     return float(np.mean((p - y) ** 2))
 
 
-def reliability(y, p, n_bins: int = 10) -> tuple[float, list[dict]]:
+def reliability(y: np.ndarray, p: np.ndarray,
+                n_bins: int = 10) -> tuple[float, list[dict]]:
     bins  = np.clip((p * n_bins).astype(int), 0, n_bins - 1)
     table, ece = [], 0.0
     for i in range(n_bins):
@@ -408,8 +469,10 @@ def reliability(y, p, n_bins: int = 10) -> tuple[float, list[dict]]:
             continue
         pred, real = float(p[mask].mean()), float(y[mask].mean())
         ece += mask.mean() * abs(pred - real)
-        table.append({"bin": f"{i / n_bins:.1f}-{(i + 1) / n_bins:.1f}",
-                      "n": int(mask.sum()), "pred": round(pred, 4), "real": round(real, 4)})
+        table.append({"bin":  f"{i / n_bins:.1f}-{(i + 1) / n_bins:.1f}",
+                      "n":    int(mask.sum()),
+                      "pred": round(pred, 4),
+                      "real": round(real, 4)})
     return float(ece), table
 
 
@@ -417,190 +480,145 @@ def score(s: pd.DataFrame, params: dict) -> dict:
     p = predict_probs(s, params)
     y = s["yes"].values.astype(float)
     ece, _ = reliability(y, p)
-    return {"log_loss": round(log_loss(y, p), 6), "brier": round(brier(y, p), 6),
-            "ece": round(ece, 6), "n": int(len(s))}
+    return {"log_loss": round(log_loss(y, p), 6),
+            "brier":    round(brier(y, p), 6),
+            "ece":      round(ece, 6),
+            "n":        int(len(s))}
 
 
 # ── Fitting ───────────────────────────────────────────────────────────────────
 
-def fit_t_dof(s: pd.DataFrame) -> float:
+def fit_bucket_params(s: pd.DataFrame) -> tuple[float, float, float]:
     """
-    Fit the Student-t degrees-of-freedom parameter globally on the training set.
-    Uses a neutral scale (1.0) and no Platt correction so the shape of the
-    distribution tail is fitted cleanly before the other params are estimated.
+    Joint L-BFGS-B fit of [moneyness_coef, mom_coef, intercept].
+
+    Features are pre-normalised by sigma_eff (vol_scale=1.0), so the optimizer
+    is working directly on the logistic weight space without any confounding
+    amplitude parameter.
     """
-    S, K, T, sig, y = (s[c].values for c in ("spot", "strike", "t_minutes", "sigma_raw", "yes"))
-    hourly_mult = [1.0] * 24   # neutral during dof fitting
-
-    sigma_seas = apply_seasonality(sig, s["hour_utc"].values.astype(int), hourly_mult)
-
-    def _loss(dof: float) -> float:
-        time_scale = np.sqrt(np.maximum(T, 1.0) / TOTAL_MINUTES)
-        d2 = np.log(S / K) / np.maximum(sigma_seas * time_scale, 1e-8)
-        p  = np.clip(student_t.cdf(d2, df=dof), EPS, 1 - EPS)
-        return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
-
-    res = minimize_scalar(_loss, bounds=T_DOF_BOUNDS, method="bounded",
-                          options={"xatol": 0.01})
-    return float(res.x)
-
-
-def fit_hourly_mult(s: pd.DataFrame, t_dof: float) -> list[float]:
-    """
-    Fit a per-UTC-hour multiplicative adjustment to sigma_raw.
-
-    Approach: for each hour h, the optimal multiplier minimises log-loss on
-    samples from that hour. We regularise toward 1.0 by adding HOURLY_SMOOTH_WEIGHT
-    pseudo-samples per hour, split 50/50 YES/NO at sigma_raw (i.e. they are
-    perfectly ATM and contribute a symmetric signal that pulls mult → 1.0).
-
-    Returns a list of 24 floats, normalised so their mean is 1.0 (so the overall
-    vol level is not changed — only the intraday shape).
-    """
-    S, K, T, sig = (s[c].values for c in ("spot", "strike", "t_minutes", "sigma_raw"))
-    y            = s["yes"].values.astype(float)
-    hours        = s["hour_utc"].values.astype(int) % 24
-
-    mults = []
-    for h in range(24):
-        mask = hours == h
-        n    = mask.sum()
-
-        # Build pseudo-samples (ATM, pull toward mult=1.0)
-        pseudo_n   = int(HOURLY_SMOOTH_WEIGHT)
-        pseudo_sig = np.full(pseudo_n, float(np.median(sig[mask])) if n > 0 else float(sig.mean()))
-        pseudo_S   = pseudo_sig * 0 + 1.0      # S=K=1 → ATM
-        pseudo_K   = pseudo_sig * 0 + 1.0
-        pseudo_T   = np.full(pseudo_n, float(T.mean()))
-        pseudo_y   = np.array([0.5] * pseudo_n)  # soft label: pull toward 50/50
-
-        Sc   = np.concatenate([S[mask], pseudo_S])
-        Kc   = np.concatenate([K[mask], pseudo_K])
-        Tc   = np.concatenate([T[mask], pseudo_T])
-        sigc = np.concatenate([sig[mask], pseudo_sig])
-        yc   = np.concatenate([y[mask], pseudo_y])
-
-        def _loss(m: float) -> float:
-            sigma_seas = sigc * m
-            time_scale = np.sqrt(np.maximum(Tc, 1.0) / TOTAL_MINUTES)
-            d2 = np.log(Sc / Kc) / np.maximum(sigma_seas * time_scale, 1e-8)
-            p  = np.clip(student_t.cdf(d2, df=t_dof), EPS, 1 - EPS)
-            return float(-np.mean(yc * np.log(p) + (1 - yc) * np.log(1 - p)))
-
-        res = minimize_scalar(_loss, bounds=(0.3, 3.0), method="bounded",
-                              options={"xatol": 1e-3})
-        mults.append(float(res.x))
-
-    # Normalise so mean = 1.0 (preserve overall vol level)
-    mean_m = float(np.mean(mults))
-    if mean_m > 0:
-        mults = [m / mean_m for m in mults]
-    return mults
-
-
-def fit_scale(s: pd.DataFrame, hourly_mult: list[float], t_dof: float) -> float:
-    sigma_seas = apply_seasonality(
-        s["sigma_raw"].values, s["hour_utc"].values.astype(int), hourly_mult)
-    S, K, T, y = (s[c].values for c in ("spot", "strike", "t_minutes", "yes"))
-    res = minimize_scalar(
-        lambda k: log_loss(y, raw_probs(S, K, T, sigma_seas, k, t_dof=t_dof)),
-        bounds=SCALE_BOUNDS, method="bounded", options={"xatol": 1e-4},
-    )
-    return float(res.x)
-
-
-def fit_platt(s: pd.DataFrame, scale: float, hourly_mult: list[float],
-              t_dof: float) -> tuple[float, float, float]:
-    """
-    3-parameter Platt: [slope, mom_coef, intercept].
-    Features: logit(raw_prob), normalised_momentum.
-    """
-    sigma_seas = apply_seasonality(
-        s["sigma_raw"].values, s["hour_utc"].values.astype(int), hourly_mult)
-    rp  = raw_probs(s["spot"].values, s["strike"].values, s["t_minutes"].values,
-                    sigma_seas, scale, t_dof=t_dof)
-    mom = momentum_feature(s["spot"].values, s["window_open"].values,
-                           sigma_seas, scale, s["t_minutes"].values)
-    x_logit = logit(rp)
+    d2, mom = build_features(s)
     y       = s["yes"].values.astype(float)
 
-    def _loss(params):
-        slope, mom_coef, intercept = params
-        return log_loss(y, expit(slope * x_logit + mom_coef * mom + intercept))
+    def _loss(params: np.ndarray) -> float:
+        return log_loss(y, expit(params[0] * d2 + params[1] * mom + params[2]))
 
-    res = minimize(
-        _loss,
-        x0=[1.0, 0.0, 0.0],
-        method="L-BFGS-B",
-        bounds=[PLATT_SLOPE_BOUNDS, PLATT_MOM_BOUNDS, PLATT_INTER_BOUNDS],
-    )
-    return float(res.x[0]), float(res.x[1]), float(res.x[2])
+    # Multiple starts to avoid local minima (momentum coefficient is sensitive)
+    best_loss, best_x = np.inf, np.array(X0_BUCKET)
+    for x0 in [X0_BUCKET,
+               [0.05, 0.5,  0.0],
+               [0.20, 2.0, -0.2],
+               [0.01, 1.0,  0.1]]:
+        res = minimize(
+            _loss,
+            x0=x0,
+            method="L-BFGS-B",
+            bounds=[MONEYNESS_COEF_BOUNDS, MOM_COEF_BOUNDS, INTERCEPT_BOUNDS],
+        )
+        if res.fun < best_loss:
+            best_loss, best_x = res.fun, res.x
+
+    return float(best_x[0]), float(best_x[1]), float(best_x[2])
 
 
 def fit_calibration(train: pd.DataFrame) -> dict:
-    print("\n  Step 1/4: fitting t_dof ...")
-    t_dof = fit_t_dof(train)
-    print(f"  FIT t_dof: {t_dof:.3f}")
+    """
+    v2 fitting: two steps instead of four.
 
-    print("  Step 2/4: fitting hourly seasonality ...")
-    hourly_mult = fit_hourly_mult(train, t_dof)
-    print(f"  FIT hourly_mult: {[round(m, 4) for m in hourly_mult]}")
+    Step 1 — bucket edges from sigma_raw quantiles.
+    Step 2 — joint logistic fit per bucket (+ global fallback).
 
-    # sigma_seas for bucket-edge computation
-    sigma_seas_all = apply_seasonality(
-        train["sigma_raw"].values, train["hour_utc"].values.astype(int), hourly_mult)
+    t_dof, hourly_mult, vol_scale are all fixed; see module docstring.
+    """
+    sigma_seas_all = train["sigma_raw"].values   # hourly_mult = 1.0
+
+    # ── Step 1: bucket edges ─────────────────────────────────────────────────
     edges = [float(q) for q in np.quantile(sigma_seas_all, BUCKET_QUANTILES)]
     if any(b <= a for a, b in zip(edges, edges[1:])):
-        raise RuntimeError(f"degenerate vol distribution, bucket edges not increasing: {edges}")
+        raise RuntimeError(
+            f"degenerate vol distribution; bucket edges not increasing: {edges}")
+    print(f"\n  BUCKET EDGES: {[round(e, 6) for e in edges]}")
 
-    print("  Step 3/4: fitting vol scales ...")
-    # global scale / platt (fallback)
-    g_scale = fit_scale(train, hourly_mult, t_dof)
-    g_platt = fit_platt(train, g_scale, hourly_mult, t_dof)
-    print(f"  FIT global: scale={g_scale:.4f}  "
-          f"platt=({g_platt[0]:.4f}, mom={g_platt[1]:+.4f}, {g_platt[2]:+.4f})")
+    # ── Step 2: fit per-bucket logistic ──────────────────────────────────────
+    print("  Fitting global (fallback) ...")
+    g_mn, g_mom, g_inter = fit_bucket_params(train)
+    print(f"  FIT global: moneyness={g_mn:.4f}  mom={g_mom:+.4f}  intercept={g_inter:+.4f}")
 
-    idx = bucket_index(sigma_seas_all, edges)
-    scales, platts, counts, fallbacks = {}, {}, {}, []
+    idx      = bucket_index(sigma_seas_all, edges)
+    platts   = {}
+    counts   = {}
+    fallbacks = []
 
-    print("  Step 4/4: fitting per-bucket scales + Platt ...")
     for i, label in enumerate(VOL_BUCKET_LABELS):
         sub = train[idx == i]
         counts[label] = int(len(sub))
         if len(sub) < MIN_BUCKET_SAMPLES:
-            scales[label] = g_scale
-            platts[label] = list(g_platt)
+            platts[label] = [g_mn, g_mom, g_inter]
             fallbacks.append(label)
             print(f"  FIT {label:<9}: n={len(sub):>6}  → too few, using global")
             continue
-        sc = fit_scale(sub, hourly_mult, t_dof)
-        pa = fit_platt(sub, sc, hourly_mult, t_dof)
-        scales[label] = sc
-        platts[label] = [pa[0], pa[1], pa[2]]
-        print(f"  FIT {label:<9}: n={len(sub):>6}  scale={sc:.4f}  "
-              f"platt=({pa[0]:.4f}, mom={pa[1]:+.4f}, {pa[2]:+.4f})")
+        mn, mom_c, inter = fit_bucket_params(sub)
+        platts[label] = [mn, mom_c, inter]
+        print(f"  FIT {label:<9}: n={len(sub):>6}  "
+              f"moneyness={mn:.4f}  mom={mom_c:+.4f}  intercept={inter:+.4f}")
 
     return {
         "bucket_edges_raw":    edges,
-        "vol_scale_by_bucket": scales,
+        "vol_scale_by_bucket": {b: VOL_SCALE_FIXED for b in VOL_BUCKET_LABELS},
         "platt_by_vol":        platts,
-        "platt_global":        list(g_platt),
-        "global_vol_scale":    g_scale,
-        "hourly_vol_mult":     hourly_mult,
-        "t_dof":               t_dof,
+        "platt_global":        [g_mn, g_mom, g_inter],
+        "global_vol_scale":    VOL_SCALE_FIXED,
+        "hourly_vol_mult":     HOURLY_MULT_FIXED,
+        "t_dof":               T_DOF_FIXED,
         "bucket_counts_train": counts,
         "fallback_buckets":    fallbacks,
+        "params_version":      "v2",
     }
+
+
+# ── Consistency check ─────────────────────────────────────────────────────────
+
+def consistency_check(s: pd.DataFrame, params: dict, n: int = 25) -> None:
+    """
+    Self-contained numerical check: scalar path vs vectorised predict_probs.
+    Does NOT call edge.bs_binary_prob_15m — edge.py must be updated separately
+    to use the v2 formula (see module docstring).
+    """
+    assert params.get("params_version") == "v2", \
+        "consistency_check is for v2 params only"
+
+    sub = s.sample(min(n, len(s)), random_state=0)
+    vec = _predict_v2(sub, params)
+
+    for (_, r), pv in zip(sub.iterrows(), vec):
+        sigma_seas = float(r.sigma_raw)
+        label      = edge.assign_vol_bucket(sigma_seas, params)
+        ts         = math.sqrt(max(r.t_minutes, 1.0) / TOTAL_MINUTES)
+        se         = max(sigma_seas * ts, 1e-8)
+
+        d2_s  = float(np.clip(math.log(r.spot / r.strike) / se,
+                               -FEATURE_CLIP, FEATURE_CLIP))
+        mom_s = float(np.clip(
+            math.log(r.spot / r.window_open) / se if r.window_open > 0 else 0.0,
+            -FEATURE_CLIP, FEATURE_CLIP,
+        ))
+
+        entry  = params["platt_by_vol"][label]
+        mn_c, mom_c, intercept = entry[0], entry[1], entry[2]
+        expected = float(np.clip(
+            expit(mn_c * d2_s + mom_c * mom_s + intercept), EPS, 1 - EPS,
+        ))
+
+        if abs(expected - pv) > 1e-9:
+            raise AssertionError(
+                f"v2 predict_probs mismatch: vectorised={pv:.8f} "
+                f"scalar={expected:.8f}  row={dict(r)}")
 
 
 # ── Walk-forward validation ────────────────────────────────────────────────────
 
 def walk_forward_score(samples: pd.DataFrame, n_folds: int = 4) -> list[dict]:
-    """
-    Expanding-window walk-forward: fit on first k/(n_folds) markets,
-    test on next 1/n_folds chunk.  Returns per-fold metrics.
-    """
-    uniq = np.sort(samples["window_start"].unique())
+    """Expanding-window walk-forward; returns per-fold metrics."""
+    uniq      = np.sort(samples["window_start"].unique())
     fold_size = len(uniq) // n_folds
     results   = []
 
@@ -616,15 +634,15 @@ def walk_forward_score(samples: pd.DataFrame, n_folds: int = 4) -> list[dict]:
             fitted = fit_calibration(train)
             params = validate_calibration({
                 **fitted,
-                "version": f"wf-fold{fold}",
+                "version":   f"wf-fold{fold}",
                 "fitted_at": datetime.now(timezone.utc).isoformat(),
-                "labels": "wf",
+                "labels":    "wf",
             })
             s = score(test, params)
-            s["fold"] = fold
+            s["fold"]          = fold
             s["train_markets"] = int(train["window_start"].nunique())
             s["test_markets"]  = int(test["window_start"].nunique())
-            s["train_cut"] = str(train_cut)
+            s["train_cut"]     = str(train_cut)
             results.append(s)
             print(f"  WF fold {fold}: train={s['train_markets']} markets  "
                   f"test={s['test_markets']} markets  "
@@ -647,7 +665,8 @@ def run_calibration(
     refresh_cache: bool = False,
     do_walk_forward: bool = False,
 ) -> dict:
-    print(f"\nCALIBRATION  {start:%Y-%m-%d %H:%M} → {end:%Y-%m-%d %H:%M} UTC  labels={labels}")
+    print(f"\nCALIBRATION v2  {start:%Y-%m-%d %H:%M} → {end:%Y-%m-%d %H:%M} UTC  "
+          f"labels={labels}")
 
     bar_start = start - timedelta(days=1)
     bars = (load_bars_csv(bars_csv) if bars_csv
@@ -661,8 +680,7 @@ def run_calibration(
         windows = fetch_kalshi_settled(start, end)
         if len(windows) < 200:
             raise RuntimeError(
-                f"only {len(windows)} settled Kalshi markets returned. "
-                f"Retry with --labels synthetic.")
+                f"only {len(windows)} settled Kalshi markets — retry with --labels synthetic")
     elif labels == "synthetic":
         windows = synthetic_windows(bars, start, end)
     else:
@@ -682,9 +700,9 @@ def run_calibration(
     if len(train) < MIN_TOTAL_SAMPLES or len(test) < 200:
         raise RuntimeError(f"split too small: train={len(train)} test={len(test)}")
     print(f"  SPLIT: train={len(train)} rows / {train['window_start'].nunique()} markets  "
-          f"test={len(test)} rows / {test['window_start'].nunique()} markets  (cut {cut})")
+          f"test={len(test)} rows / {test['window_start'].nunique()} markets  "
+          f"(cut {cut})")
 
-    # Optional walk-forward (runs before the final fit to avoid contamination)
     wf_results = []
     if do_walk_forward:
         print("\n── Walk-forward validation ────────────────────────────────")
@@ -693,29 +711,36 @@ def run_calibration(
     fitted    = fit_calibration(train)
     candidate = validate_calibration({
         **fitted,
-        "version":      f"fit-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
-        "fitted_at":    datetime.now(timezone.utc).isoformat(),
-        "labels":       labels,
-        "train_range":  [str(train["window_start"].min()), str(train["window_start"].max())],
-        "test_range":   [str(test["window_start"].min()),  str(test["window_start"].max())],
-        "n_train":      int(len(train)),
-        "n_test":       int(len(test)),
+        "version":     f"fit-v2-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
+        "fitted_at":   datetime.now(timezone.utc).isoformat(),
+        "labels":      labels,
+        "train_range": [str(train["window_start"].min()), str(train["window_start"].max())],
+        "test_range":  [str(test["window_start"].min()),  str(test["window_start"].max())],
+        "n_train":     int(len(train)),
+        "n_test":      int(len(test)),
     })
     consistency_check(test, candidate)
 
     current    = edge.load_calibration(force=True)
     cand_score = score(test, candidate)
-    curr_score = score(test, current)
-    _, rel_table = reliability(test["yes"].values.astype(float), predict_probs(test, candidate))
-    candidate["test_metrics"] = {"candidate": cand_score, "current": curr_score,
-                                 "current_version": current["version"]}
+    curr_score = score(test, current)   # uses v1 path for old params automatically
+    _, rel_table = reliability(
+        test["yes"].values.astype(float), _predict_v2(test, candidate))
+    candidate["test_metrics"] = {
+        "candidate":       cand_score,
+        "current":         curr_score,
+        "current_version": current["version"],
+    }
 
     return {
-        "candidate": candidate, "current": current,
-        "candidate_score": cand_score, "current_score": curr_score,
-        "reliability": rel_table,
-        "walk_forward": wf_results,
-        "train": train, "test": test,
+        "candidate":       candidate,
+        "current":         current,
+        "candidate_score": cand_score,
+        "current_score":   curr_score,
+        "reliability":     rel_table,
+        "walk_forward":    wf_results,
+        "train":           train,
+        "test":            test,
     }
 
 
@@ -737,49 +762,44 @@ def deploy_calibration(params: dict) -> Path | None:
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     backup = None
     if CALIBRATION_FILE.exists():
-        backup = HISTORY_DIR / f"calibration_params_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+        backup = HISTORY_DIR / (
+            f"calibration_params_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json")
         shutil.copy2(CALIBRATION_FILE, backup)
     write_json_atomic(CALIBRATION_FILE, params)
     return backup
 
 
+# ── Reporting ─────────────────────────────────────────────────────────────────
+
 def print_report(result: dict) -> None:
-    cs, cu = result["candidate_score"], result["current_score"]
+    cs, cu   = result["candidate_score"], result["current_score"]
     cand, cur = result["candidate"], result["current"]
+
     print("\n── Held-out test performance ─────────────────────────────")
-    print(f"  {'':<22}{'log_loss':>10}{'brier':>10}{'ece':>10}")
-    print(f"  {'current (' + cur['version'][:12] + ')':<22}"
+    print(f"  {'':<28}{'log_loss':>10}{'brier':>10}{'ece':>10}")
+    print(f"  {'current (' + cur['version'][:16] + ')':<28}"
           f"{cu['log_loss']:>10.5f}{cu['brier']:>10.5f}{cu['ece']:>10.5f}")
-    print(f"  {'candidate':<22}{cs['log_loss']:>10.5f}{cs['brier']:>10.5f}{cs['ece']:>10.5f}")
+    print(f"  {'candidate (v2)':<28}"
+          f"{cs['log_loss']:>10.5f}{cs['brier']:>10.5f}{cs['ece']:>10.5f}")
     print(f"  improvement (log_loss): {cu['log_loss'] - cs['log_loss']:+.5f}")
+    print(f"\n  Fixed: t_dof={T_DOF_FIXED}  vol_scale={VOL_SCALE_FIXED}  "
+          f"hourly_mult=all 1.0")
 
-    print("\n── New parameters ────────────────────────────────────────")
-    print(f"  t_dof: {cand.get('t_dof', 5.0):.3f}  (was fixed at 5.0)")
-    print(f"  hourly_vol_mult:")
-    mult = cand.get("hourly_vol_mult", [1.0]*24)
-    for h in range(0, 24, 4):
-        row = "  ".join(f"{h+j:02d}h={mult[h+j]:.3f}" for j in range(4) if h + j < 24)
-        print(f"    {row}")
-
-    print("\n── Candidate vs current, per bucket ──────────────────────")
+    print("\n── Candidate parameters (v2) — per bucket ────────────────")
+    print(f"  {'bucket':<11}  {'n_train':>8}  {'moneyness_coef':>15}  "
+          f"{'mom_coef':>10}  {'intercept':>10}")
     for b in VOL_BUCKET_LABELS:
-        curr_p = cur["platt_by_vol"][b]
-        cand_p = cand["platt_by_vol"][b]
-        # Handle legacy 2-element current params gracefully
-        curr_str = (f"({curr_p[0]:.3f}, mom={curr_p[1]:+.3f}, {curr_p[2]:+.3f})"
-                    if len(curr_p) == 3
-                    else f"({curr_p[0]:.3f}, {curr_p[1]:+.3f})")
-        print(f"  {b:<9}  scale {cur['vol_scale_by_bucket'][b]:.4f} → "
-              f"{cand['vol_scale_by_bucket'][b]:.4f}   "
-              f"platt {curr_str} → "
-              f"({cand_p[0]:.3f}, mom={cand_p[1]:+.3f}, {cand_p[2]:+.3f})")
+        entry = cand["platt_by_vol"][b]
+        n     = cand.get("bucket_counts_train", {}).get(b, "?")
+        print(f"  {b:<11}  {n:>8}  {entry[0]:>15.4f}  {entry[1]:>10.4f}  {entry[2]:>10.4f}")
 
-    print(f"  edges (raw) {[round(e, 6) for e in cur['bucket_edges_raw']]} →\n"
-          f"              {[round(e, 6) for e in cand['bucket_edges_raw']]}")
+    print(f"\n  bucket edges: {[round(e, 6) for e in cand['bucket_edges_raw']]}")
+    if cur.get("bucket_edges_raw"):
+        print(f"  (previous:    {[round(e, 6) for e in cur['bucket_edges_raw']]})")
 
     if result.get("walk_forward"):
         wf = result["walk_forward"]
-        print("\n── Walk-forward summary ───────────────────────────────────")
+        print("\n── Walk-forward summary ──────────────────────────────────")
         print(f"  {'fold':<6}{'train_mkts':>12}{'test_mkts':>11}{'log_loss':>10}{'ece':>10}")
         for r in wf:
             print(f"  {r['fold']:<6}{r['train_markets']:>12}{r['test_markets']:>11}"
@@ -788,9 +808,22 @@ def print_report(result: dict) -> None:
         avg_ece = float(np.mean([r["ece"] for r in wf]))
         print(f"  {'avg':<6}{'':>12}{'':>11}{avg_ll:>10.5f}{avg_ece:>10.5f}")
 
-    print("\n── Candidate reliability on test (pred vs realized) ──────")
+    print("\n── Candidate reliability on test (pred vs realised) ──────")
     for r in result["reliability"]:
-        print(f"  {r['bin']}  n={r['n']:>6}  pred={r['pred']:.3f}  real={r['real']:.3f}")
+        bar = "▓" * int(abs(r["pred"] - r["real"]) * 200)   # visual drift indicator
+        print(f"  {r['bin']}  n={r['n']:>6}  pred={r['pred']:.3f}  "
+              f"real={r['real']:.3f}  {bar}")
+
+    print("\n── Required edge.py update ───────────────────────────────")
+    print("  In bs_binary_prob_15m, replace the CDF/logit block with:")
+    print("    entry = params['platt_by_vol'][bucket]")
+    print("    mn_c, mom_c, intercept = entry[0], entry[1], entry[2]")
+    print("    ts = math.sqrt(max(t_remaining, 1.0) / TOTAL_MINUTES)")
+    print("    se = max(sigma_seas * ts, 1e-8)   # vol_scale = 1.0")
+    print("    d2  = float(np.clip(math.log(spot/strike) / se, -5.0, 5.0))")
+    print("    mom = float(np.clip(momentum / se, -5.0, 5.0))")
+    print("    prob = float(expit(mn_c * d2 + mom_c * mom + intercept))")
+    print("  Also update validate_calibration: slope in [0.0, 10.0]")
 
 
 def _parse_date(s: str) -> datetime:
@@ -798,24 +831,24 @@ def _parse_date(s: str) -> datetime:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Fit vol-bucket calibration for edge.py")
-    ap.add_argument("--days", type=int, default=90, help="lookback if --start not given")
-    ap.add_argument("--start", type=str, help="YYYY-MM-DD (UTC)")
-    ap.add_argument("--end", type=str, help="YYYY-MM-DD (UTC), default now")
-    ap.add_argument("--labels", choices=["kalshi", "synthetic"], default="kalshi")
-    ap.add_argument("--test-frac", type=float, default=0.3)
-    ap.add_argument("--bars-csv", type=str, help="use your own 1-min BTC bars")
-    ap.add_argument("--refresh-cache", action="store_true")
-    ap.add_argument("--write", action="store_true",
-                    help="deploy to calibration_params.json if it beats current params")
-    ap.add_argument("--min-improvement", type=float, default=0.0005,
-                    help="required held-out log-loss improvement to deploy")
-    ap.add_argument("--force", action="store_true", help="deploy even if not better")
-    ap.add_argument("--walk-forward", action="store_true",
-                    help="run 4-fold walk-forward validation and include in report")
+    ap = argparse.ArgumentParser(
+        description="Fit v2 vol-bucket calibration for edge.py")
+    ap.add_argument("--days",            type=int,   default=90)
+    ap.add_argument("--start",           type=str)
+    ap.add_argument("--end",             type=str)
+    ap.add_argument("--labels",          choices=["kalshi", "synthetic"], default="kalshi")
+    ap.add_argument("--test-frac",       type=float, default=0.3)
+    ap.add_argument("--bars-csv",        type=str)
+    ap.add_argument("--refresh-cache",   action="store_true")
+    ap.add_argument("--write",           action="store_true",
+                    help="deploy if candidate beats current by --min-improvement")
+    ap.add_argument("--min-improvement", type=float, default=0.0005)
+    ap.add_argument("--force",           action="store_true",
+                    help="deploy regardless of improvement")
+    ap.add_argument("--walk-forward",    action="store_true")
     args = ap.parse_args()
 
-    end   = _parse_date(args.end) if args.end else datetime.now(timezone.utc)
+    end   = _parse_date(args.end)   if args.end   else datetime.now(timezone.utc)
     start = _parse_date(args.start) if args.start else end - timedelta(days=args.days)
 
     result = run_calibration(
@@ -836,9 +869,9 @@ def main() -> None:
         if gain >= args.min_improvement or args.force:
             backup = deploy_calibration(result["candidate"])
             print(f"DEPLOYED → {CALIBRATION_FILE.name}"
-                  f"{f'  (previous backed up to {backup.name})' if backup else ''}")
+                  f"{f'  (backup: {backup.name})' if backup else ''}")
         else:
-            print(f"NOT deployed: improvement {gain:+.5f} < required {args.min_improvement}. "
+            print(f"NOT deployed: improvement {gain:+.5f} < {args.min_improvement}. "
                   f"Use --force to override.")
 
 

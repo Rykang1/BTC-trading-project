@@ -15,9 +15,9 @@ Why it doesn't fit on just the last week:
 
 Promotion gates (all must pass for --auto-promote):
     1. candidate holdout log-loss beats current by ≥ --min-improvement
-    2. no bucket's vol scale moved by more than --max-scale-jump (default 25%)
-       — a big jump more likely means a data problem than a regime change,
-       so it's flagged for manual review instead of auto-deployed
+    2. no bucket's mom_coef moved by more than --max-param-jump (default 25%)
+       — a big jump more likely means a data problem than a regime change.
+       For a v1→v2 upgrade this gate is skipped (params not comparable).
     3. no bucket fell back to global params for lack of samples
 
 Also reports how the live bot's own predictions did over the holdout window,
@@ -95,9 +95,13 @@ def live_drift_report(since: datetime) -> dict:
                     settled = settled.replace(tzinfo=timezone.utc)
                 if settled < since:
                     continue
-                rows.append({"p": float(r["model_prob"]), "y": float(r["settled_yes"]),
-                             "pnl": float(r["pnl"]), "bucket": r.get("vol_bucket") or "unknown",
-                             "manual": r.get("settlement_source") == "manual"})
+                rows.append({
+                    "p":      float(r["model_prob"]),
+                    "y":      float(r["settled_yes"]),
+                    "pnl":    float(r["pnl"]),
+                    "bucket": r.get("vol_bucket") or "unknown",
+                    "manual": r.get("settlement_source") == "manual",
+                })
             except (ValueError, KeyError, TypeError):
                 continue
 
@@ -116,9 +120,11 @@ def live_drift_report(since: datetime) -> dict:
 
     report = _summ(rows)
     report["manual_settlements"] = sum(r["manual"] for r in rows)
-    report["by_bucket"] = {b: _summ([r for r in rows if r["bucket"] == b])
-                           for b in VOL_BUCKET_LABELS + ["unknown"]
-                           if any(r["bucket"] == b for r in rows)}
+    report["by_bucket"] = {
+        b: _summ([r for r in rows if r["bucket"] == b])
+        for b in VOL_BUCKET_LABELS + ["unknown"]
+        if any(r["bucket"] == b for r in rows)
+    }
     return report
 
 
@@ -127,37 +133,85 @@ def print_drift(report: dict, days: int) -> None:
     if report.get("n", 0) == 0:
         print(f"  none ({report.get('note', 'no settled trades in window')})")
         return
-    print(f"  n={report['n']}  brier={report['brier']:.4f}  mean_pred={report['mean_pred']:.3f}  "
-          f"realized={report['realized']:.3f}  win_rate={report['win_rate']:.1%}  "
-          f"pnl=${report['pnl']:+.2f}  manual={report['manual_settlements']}")
+    print(f"  n={report['n']}  brier={report['brier']:.4f}  "
+          f"mean_pred={report['mean_pred']:.3f}  realized={report['realized']:.3f}  "
+          f"win_rate={report['win_rate']:.1%}  pnl=${report['pnl']:+.2f}  "
+          f"manual={report['manual_settlements']}")
     for b, s in report["by_bucket"].items():
         if s["n"]:
-            print(f"    {b:<9} n={s['n']:>4}  brier={s['brier']:.4f}  pred={s['mean_pred']:.3f}  "
-                  f"real={s['realized']:.3f}  pnl=${s['pnl']:+.2f}")
+            print(f"    {b:<9} n={s['n']:>4}  brier={s['brier']:.4f}  "
+                  f"pred={s['mean_pred']:.3f}  real={s['realized']:.3f}  "
+                  f"pnl=${s['pnl']:+.2f}")
 
 
 # ── Gates ─────────────────────────────────────────────────────────────────────
 
-def evaluate_gates(result: dict, min_improvement: float, max_scale_jump: float) -> dict:
+def evaluate_gates(result: dict, min_improvement: float, max_param_jump: float) -> dict:
+    """
+    Three promotion gates.
+
+    Gate 2 (param_jump) is version-aware:
+      v2 vs v2  → check mom_coef jumps per bucket (primary fitted parameter)
+      v1 → v2   → skip; params are on different scales and not comparable
+      v1 vs v1  → check vol_scale jumps (original behaviour, legacy fallback)
+    """
     cand, cur = result["candidate"], result["current"]
     gain = result["current_score"]["log_loss"] - result["candidate_score"]["log_loss"]
 
-    jumps = {b: cand["vol_scale_by_bucket"][b] / cur["vol_scale_by_bucket"][b] - 1.0
-             for b in VOL_BUCKET_LABELS}
-    worst_bucket = max(jumps, key=lambda b: abs(jumps[b]))
+    cand_v2 = cand.get("params_version") == "v2"
+    cur_v2  = cur.get("params_version")  == "v2"
+
+    if cand_v2 and cur_v2:
+        # Both v2: gate on mom_coef (index 1 of platt_by_vol)
+        jumps = {}
+        for b in VOL_BUCKET_LABELS:
+            cur_mom  = cur["platt_by_vol"][b][1]
+            cand_mom = cand["platt_by_vol"][b][1]
+            jumps[b] = (cand_mom / cur_mom - 1.0) if abs(cur_mom) > 1e-6 else 0.0
+        worst = max(jumps, key=lambda b: abs(jumps[b]))
+        jump_pass   = abs(jumps[worst]) <= max_param_jump
+        jump_detail = (f"largest mom_coef change {jumps[worst]:+.1%} "
+                       f"in '{worst}' (limit ±{max_param_jump:.0%})")
+
+    elif not cur_v2 and cand_v2:
+        # v1 → v2 upgrade: params live on different scales, gate is not meaningful
+        jumps       = {b: 0.0 for b in VOL_BUCKET_LABELS}
+        jump_pass   = True
+        jump_detail = "skipped — v1→v2 upgrade, params not directly comparable"
+
+    else:
+        # Both v1 (or cur is legacy-default): original vol_scale gate
+        jumps = {}
+        for b in VOL_BUCKET_LABELS:
+            cur_scale  = cur["vol_scale_by_bucket"][b]
+            cand_scale = cand["vol_scale_by_bucket"][b]
+            jumps[b]   = (cand_scale / cur_scale - 1.0) if abs(cur_scale) > 1e-6 else 0.0
+        worst = max(jumps, key=lambda b: abs(jumps[b]))
+        jump_pass   = abs(jumps[worst]) <= max_param_jump
+        jump_detail = (f"largest vol_scale change {jumps[worst]:+.1%} "
+                       f"in '{worst}' (limit ±{max_param_jump:.0%})")
 
     gates = {
-        "improvement":    {"pass": gain >= min_improvement,
-                           "detail": f"holdout log-loss gain {gain:+.5f} (need ≥ {min_improvement})"},
-        "scale_jump":     {"pass": abs(jumps[worst_bucket]) <= max_scale_jump,
-                           "detail": f"largest scale change {jumps[worst_bucket]:+.1%} "
-                                     f"in '{worst_bucket}' (limit ±{max_scale_jump:.0%})"},
-        "bucket_samples": {"pass": not cand.get("fallback_buckets"),
-                           "detail": ("all buckets fitted" if not cand.get("fallback_buckets")
-                                      else f"fell back to global: {cand['fallback_buckets']}")},
+        "improvement": {
+            "pass":   gain >= min_improvement,
+            "detail": f"holdout log-loss gain {gain:+.5f} (need ≥ {min_improvement})",
+        },
+        "param_jump": {
+            "pass":   jump_pass,
+            "detail": jump_detail,
+        },
+        "bucket_samples": {
+            "pass":   not cand.get("fallback_buckets"),
+            "detail": ("all buckets fitted" if not cand.get("fallback_buckets")
+                       else f"fell back to global: {cand['fallback_buckets']}"),
+        },
     }
-    return {"gates": gates, "all_pass": all(g["pass"] for g in gates.values()),
-            "log_loss_gain": gain, "scale_jumps": jumps}
+    return {
+        "gates":         gates,
+        "all_pass":      all(g["pass"] for g in gates.values()),
+        "log_loss_gain": gain,
+        "param_jumps":   jumps,
+    }
 
 
 # ── Rollback ──────────────────────────────────────────────────────────────────
@@ -171,7 +225,7 @@ def rollback() -> None:
     tmp = CALIBRATION_FILE.with_suffix(".json.tmp")
     shutil.copy2(latest, tmp)
     os.replace(tmp, CALIBRATION_FILE)
-    latest.unlink()   # consume it, so a second --rollback goes one step further back
+    latest.unlink()   # consume it so a second --rollback goes one step further back
     print(f"Rolled back: {CALIBRATION_FILE.name} ← {latest.name}")
     tg(f"↩️ <b>Calibration rolled back</b> to {latest.name}")
 
@@ -180,17 +234,20 @@ def rollback() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Weekly calibration refit for edge.py")
-    ap.add_argument("--train-days", type=int, default=60)
-    ap.add_argument("--holdout-days", type=int, default=7)
-    ap.add_argument("--labels", choices=["kalshi", "synthetic"], default="kalshi")
-    ap.add_argument("--min-improvement", type=float, default=0.0005)
-    ap.add_argument("--max-scale-jump", type=float, default=0.25)
-    ap.add_argument("--bars-csv", type=str)
-    ap.add_argument("--end", type=str, help="YYYY-MM-DD (UTC) to simulate a past run; default now")
+    ap.add_argument("--train-days",     type=int,   default=60)
+    ap.add_argument("--holdout-days",   type=int,   default=7)
+    ap.add_argument("--labels",         choices=["kalshi", "synthetic"], default="kalshi")
+    ap.add_argument("--min-improvement",type=float, default=0.0005)
+    ap.add_argument("--max-param-jump", type=float, default=0.25,
+                    help="max fractional change in mom_coef (v2) or vol_scale (v1) "
+                         "before flagging for manual review instead of auto-deploying")
+    ap.add_argument("--bars-csv",       type=str)
+    ap.add_argument("--end",            type=str,
+                    help="YYYY-MM-DD (UTC) to simulate a past run; default now")
     grp = ap.add_mutually_exclusive_group()
-    grp.add_argument("--auto-promote", action="store_true")
-    grp.add_argument("--promote", action="store_true")
-    grp.add_argument("--rollback", action="store_true")
+    grp.add_argument("--auto-promote",  action="store_true")
+    grp.add_argument("--promote",       action="store_true")
+    grp.add_argument("--rollback",      action="store_true")
     args = ap.parse_args()
 
     if args.rollback:
@@ -206,8 +263,12 @@ def main() -> None:
     print_drift(drift, args.holdout_days)
 
     try:
-        result = run_calibration(train_start, now, labels=args.labels,
-                                 test_start=holdout_start, bars_csv=args.bars_csv)
+        result = run_calibration(
+            train_start, now,
+            labels=args.labels,
+            test_start=holdout_start,
+            bars_csv=args.bars_csv,
+        )
     except Exception as e:
         msg = f"Refit failed: {type(e).__name__}: {e}"
         print(msg)
@@ -215,7 +276,7 @@ def main() -> None:
         sys.exit(1)
 
     print_report(result)
-    decision = evaluate_gates(result, args.min_improvement, args.max_scale_jump)
+    decision = evaluate_gates(result, args.min_improvement, args.max_param_jump)
 
     print("\n── Promotion gates ───────────────────────────────────────")
     for name, g in decision["gates"].items():
@@ -239,23 +300,34 @@ def main() -> None:
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     report_path = HISTORY_DIR / f"refit_report_{now:%Y%m%dT%H%M%SZ}.json"
     write_json_atomic(report_path, {
-        "run_at": datetime.now(timezone.utc).isoformat(),
-        "train_start": train_start.isoformat(), "holdout_start": holdout_start.isoformat(),
-        "end": now.isoformat(), "promoted": promoted,
+        "run_at":            datetime.now(timezone.utc).isoformat(),
+        "train_start":       train_start.isoformat(),
+        "holdout_start":     holdout_start.isoformat(),
+        "end":               now.isoformat(),
+        "promoted":          promoted,
         "candidate_version": result["candidate"]["version"],
-        "current_version": result["current"]["version"],
-        "candidate_score": result["candidate_score"], "current_score": result["current_score"],
-        "gates": decision["gates"], "scale_jumps": decision["scale_jumps"],
-        "reliability": result["reliability"], "live_drift": drift,
+        "current_version":   result["current"]["version"],
+        "params_version":    result["candidate"].get("params_version", "v1"),
+        "candidate_score":   result["candidate_score"],
+        "current_score":     result["current_score"],
+        "gates":             decision["gates"],
+        "param_jumps":       decision["param_jumps"],
+        "reliability":       result["reliability"],
+        "live_drift":        drift,
     })
     print(f"Report saved to {report_path.relative_to(ROOT)}")
 
-    cs, cu = result["candidate_score"], result["current_score"]
-    gate_lines = "\n".join(f"{'✅' if g['pass'] else '❌'} {n}: {g['detail']}"
-                           for n, g in decision["gates"].items())
-    live_line = (f"Live {args.holdout_days}d: n={drift['n']} brier={drift['brier']:.4f} "
-                 f"pnl=${drift['pnl']:+.2f}" if drift.get("n") else
-                 f"Live {args.holdout_days}d: no settled trades")
+    cs, cu    = result["candidate_score"], result["current_score"]
+    gate_lines = "\n".join(
+        f"{'✅' if g['pass'] else '❌'} {n}: {g['detail']}"
+        for n, g in decision["gates"].items()
+    )
+    live_line = (
+        f"Live {args.holdout_days}d: n={drift['n']} brier={drift['brier']:.4f} "
+        f"pnl=${drift['pnl']:+.2f}"
+        if drift.get("n") else
+        f"Live {args.holdout_days}d: no settled trades"
+    )
     tg(
         f"🧪 <b>Weekly calibration refit</b>\n"
         f"Holdout log-loss: current {cu['log_loss']:.5f} → candidate {cs['log_loss']:.5f}\n"

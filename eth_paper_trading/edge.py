@@ -188,7 +188,7 @@ def validate_calibration(params: dict) -> dict:
         if len(entry) != 3:
             raise ValueError(f"platt_by_vol[{b}] must have 2 or 3 elements, got {entry}")
         slope, mom_coef, intercept = entry
-        if not (0.1 <= slope <= 5.0):
+        if not (0.0 <= slope <= 10.0):
             raise ValueError(f"Platt slope out of range [0.1, 5] for {b}: {slope}")
         if abs(intercept) > 2.0:
             raise ValueError(f"Platt intercept out of range [-2, 2] for {b}: {intercept}")
@@ -209,8 +209,8 @@ def validate_calibration(params: dict) -> dict:
         raise ValueError(f"hourly_vol_mult entries must all be positive: {hourly_mult}")
 
     t_dof = float(params.get("t_dof", T_DOF))
-    if not (2.0 <= t_dof <= 50.0):
-        raise ValueError(f"t_dof out of range [2, 50]: {t_dof}")
+    if not (2.0 <= t_dof <= 500.0):
+        raise ValueError(f"t_dof out of range [2, 500]: {t_dof}")
 
     out = dict(params)
     out.update(
@@ -617,13 +617,20 @@ def bs_binary_prob_15m(
     momentum: float = 0.0,
     params: dict | None = None,
 ) -> tuple[float, float]:
-    if sigma_eff <= 0 or S <= 0 or K <= 0:
-        return float("nan"), float("nan")
+    entry = params["platt_by_vol"][bucket]
+    mn_c, mom_c, intercept = entry[0], entry[1], entry[2]
 
-    dof      = get_t_dof(params)
-    d2       = math.log(S / K) / sigma_eff
-    raw_prob = float(np.clip(student_t.cdf(d2, df=dof), 1e-6, 1.0 - 1e-6))
-    return calibrate_prob(raw_prob, bucket, momentum=momentum, params=params), d2
+    if params.get("params_version") == "v2":
+        # v2: direct logistic on normalised moneyness + momentum
+        # sigma_eff already incorporates vol_scale (=1.0 for v2)
+        d2_c = float(np.clip(d2, -5.0, 5.0))
+        prob = float(expit(mn_c * d2_c + mom_c * momentum + intercept))
+    else:
+        # v1: student-t CDF → logit → Platt (legacy params)
+        t_dof    = float(params.get("t_dof", 5.0))
+        raw_p    = student_t.cdf(d2, df=t_dof)
+        logit_rp = logit(np.clip(raw_p, EPS, 1 - EPS))
+        prob = float(expit(mn_c * logit_rp + mom_c * momentum + intercept))
 
 
 def compute_prob_band(
