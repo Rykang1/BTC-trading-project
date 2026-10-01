@@ -66,7 +66,7 @@ LOG_FILE    = RESULTS_DIR / "live_log.txt"
 
 MARKET_NAME                  = "KXBTC15M"   # ← rename for each market instance
 CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard Kalshi binary
-RUN_DELAY_SECONDS            = 75            # wait after window boundary before first signal
+RUN_DELAY_SECONDS            = 15            # wait after window boundary before first signal
 WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
 RECHECK_AFTER_SECONDS        = 5
 STUCK_POSITION_ALERT_MINUTES = 5.0

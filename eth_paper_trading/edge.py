@@ -99,7 +99,7 @@ MIN_NET_EDGE_BUY           = 0.05
 MIN_NET_EDGE_SELL          = 0.08
 SELL_MIN_BID               = 0.08
 SELL_MAX_SPREAD            = 0.10
-SIGNAL_MAX_AGE_SECONDS     = 20
+SIGNAL_MAX_AGE_SECONDS     = 120
 
 # ── Model parameters ──────────────────────────────────────────────────────────
 
