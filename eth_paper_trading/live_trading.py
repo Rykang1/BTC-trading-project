@@ -1065,7 +1065,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
             new_price = min(fresh_ask + 0.01, 0.99)
         else:
             fresh_raw, fresh_net = raw_sell, net_sell
-            new_price = max(fresh_bid - 0.01, 0.01)
+            new_price = min(fresh_bid + 0.01, fresh_ask)
             if fresh_bid < SELL_MIN_BID or (fresh_ask - fresh_bid) > SELL_MAX_SPREAD:
                 reason = (f"SELL guard failed on recheck (bid={fresh_bid:.4f}, "
                           f"spread={fresh_ask - fresh_bid:.4f})")
