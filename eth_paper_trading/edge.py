@@ -958,7 +958,7 @@ def get_signal(
         if spread > SELL_MAX_SPREAD:
             return _pass(f"SELL YES skipped: spread {spread:.4f} too wide.")
         direction, net_edge, raw_edge, dir_key = "SELL YES", net_sell, raw_sell, "sell"
-        trade_price = max(yes_bid + 0.01, 0.01)
+        trade_price = trade_price = yes_bid
         kelly_prob  = prob_high
         min_edge    = MIN_NET_EDGE_SELL
     else:
