@@ -18,6 +18,15 @@ Telegram commands (accepted only from TELEGRAM_CHAT_ID):
         e.g. /settle T0003 yes
     /recalc   rebuild running metrics from the trades CSV
 
+Execution (CHANGED):
+    * Every order attempt re-reads the LIVE order book and re-prices from it.
+    * Limit prices are whole cents rounded toward crossing (buy = ceil,
+      sell = floor), then extended up to edge.MAX_SLIPPAGE_DOLLARS while net
+      edge stays above the minimum (see edge.limit_price_for).
+    * Orders are immediate-or-cancel. The fill is confirmed by polling the
+      order and the fills endpoint — the POST response alone is not trusted.
+    * Any order still resting after the confirm window is cancelled.
+
 Run under a supervisor for crash recovery — see deploy/kxbtc_trader.service.
 """
 
@@ -26,6 +35,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import os
 import shutil
 import signal as _signal
@@ -48,7 +58,7 @@ sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT.parent / ".env")
 from edge import (  # noqa: E402
     get_signal, kalshi_get, _sign, KALSHI_BASE_URL,
-    fetch_quote, quote_problem, compute_edges,
+    fetch_book_quote, quote_problem, limit_price_for,
     kelly_contracts, kalshi_taker_fee,
     MIN_NET_EDGE_BUY, MIN_NET_EDGE_SELL, SELL_MIN_BID, SELL_MAX_SPREAD,
     HORIZON_MINUTES, MIN_MINUTES_TO_CLOSE, SIGNAL_MAX_AGE_SECONDS,
@@ -65,20 +75,26 @@ LOG_FILE    = RESULTS_DIR / "live_log.txt"
 # ⚠️  Per-market: review every constant in this block before deploying a new instance.
 
 MARKET_NAME                  = "KXETH15M"   # ← rename for each market instance
-CONTRACT_VALUE               = 1.00          # $1.00 per contract — standard Kalshi binary
-RUN_DELAY_SECONDS            = 15            # wait after window boundary before first signal
+CONTRACT_VALUE               = 1.00
+RUN_DELAY_SECONDS            = 15
 WINDOW_CLOSE_MINUTES         = HORIZON_MINUTES - MIN_MINUTES_TO_CLOSE   # derived
-RECHECK_AFTER_SECONDS        = 4
-ORDER_FILL_TIMEOUT_SECONDS   = 5    # how long each attempt rests
-ORDER_MAX_ATTEMPTS           = 5    # max repricing attempts per signal
 STUCK_POSITION_ALERT_MINUTES = 5.0
 MAX_CONSECUTIVE_CRASHES      = 10
 CRASH_RETRY_SECONDS          = 10
-MIN_SHARD2_BALANCE           = 50.0          # top up crypto shard when below this
-SHARD2_TOPUP_RATIO           = 0.80          # fraction of shard 0 to move (was inline * 0.80)
-SHARD2_TOPUP_KEEP            = 20.0          # minimum to always leave in shard 0 (was inline - 20.0)
-CRYPTO_EXCHANGE_INDEX        = 2             # Kalshi shard for crypto markets (was inline 2)
+MIN_SHARD2_BALANCE           = 50.0
+SHARD2_TOPUP_RATIO           = 0.80
+SHARD2_TOPUP_KEEP            = 20.0
+CRYPTO_EXCHANGE_INDEX        = 2
 RECENT_SIGNALS_MAX           = 5
+
+# Order execution (CHANGED)
+ORDER_TIME_IN_FORCE          = "immediate_or_cancel"   # match the value your working build uses
+ORDER_MAX_ATTEMPTS           = 3      # each attempt re-reads the live book
+ORDER_RETRY_DELAY_SECONDS    = 0.5
+FILL_CONFIRM_INITIAL_DELAY   = 0.3    # let matching/fill records land before polling
+FILL_CONFIRM_POLL_SECONDS    = 0.5
+FILL_CONFIRM_TIMEOUT_SECONDS = 3.0
+TERMINAL_ORDER_STATUSES      = {"executed", "filled", "canceled", "cancelled", "expired"}
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
@@ -86,8 +102,6 @@ TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 # ── Shared runtime state ──────────────────────────────────────────────────────
-# The Telegram thread can read (/status) and mutate (/settle, /recalc) state
-# while the main loop runs. Every access goes through _state_lock.
 
 _trading_active = threading.Event()
 _trading_active.set()
@@ -133,6 +147,7 @@ TRADE_COLUMNS = [
     "kalshi_order_id", "fill_price", "fill_count", "pass_reason",
     "sigma_raw", "vol_bucket", "calibration_version", "settlement_source",
     "yes_bid", "yes_ask", "net_buy", "net_sell",
+    "limit_price", "touch_price", "quote_source",            # NEW
 ]
 
 
@@ -199,15 +214,13 @@ def log_pass(
         "net_buy":             _r("net_buy"),
         "net_sell":            _r("net_sell"),
         "net_edge":            round(net_edge, 4) if net_edge is not None else "",
+        "limit_price":         _r("trade_price"),
+        "touch_price":         _r("touch_price"),
+        "quote_source":        signal.get("quote_source", ""),
     })
 
 
 def log_trade_opened(state: dict, signal: dict, position: dict) -> None:
-    """
-    Write a CSV row the moment a trade is placed. pnl/settled_yes/settlement_price/
-    settled_at are left blank — that's what marks it as a decision-moment row for
-    /recent (vs the outcome row apply_settlement writes later under the same trade_id).
-    """
     log_row({
         "trade_id":            position["trade_id"],
         "entered_at":          position["entered_at"],
@@ -235,6 +248,9 @@ def log_trade_opened(state: dict, signal: dict, position: dict) -> None:
         "yes_ask":             signal.get("yes_ask", ""),
         "portfolio_before":    round(state["portfolio_value"], 2),
         "portfolio_after":     round(state["portfolio_value"], 2),
+        "limit_price":         position.get("limit_price", ""),
+        "touch_price":         signal.get("touch_price", ""),
+        "quote_source":        signal.get("quote_source", ""),
     })
 
 
@@ -248,10 +264,6 @@ def _parse_float(v) -> float | None:
 
 
 def _load_recent_decision_rows(n: int = RECENT_SIGNALS_MAX) -> list[dict]:
-    """
-    Last n decision-moment rows (PASS rows, or a trade's opened row).
-    Outcome rows written by apply_settlement have pnl filled in and are excluded.
-    """
     if not TRADES_CSV.exists():
         return []
     matches: list[dict] = []
@@ -336,7 +348,6 @@ def _acc_add(acc: dict, pnl: float, prob: float, yes: float) -> None:
 
 
 def acc_from_csv() -> dict:
-    """Full CSV scan — used only for /recalc, never in the hot path."""
     acc = _empty_acc()
     if not TRADES_CSV.exists():
         return acc
@@ -381,15 +392,13 @@ def _default_state(balance: float) -> dict:
         "win_count":         0,
         "loss_count":        0,
         "total_pnl":         0.0,
-        "open_positions":    [],     # list of position dicts; replaces open_position: None
+        "open_positions":    [],
         "next_trade_id":     1,
         "metrics_acc":       _empty_acc(),
     }
 
 
 def _migrate_state(state: dict) -> dict:
-    """Bring state files from older versions up to date."""
-    # v1→v2: single open_position → open_positions list
     if "open_position" in state and "open_positions" not in state:
         op = state.pop("open_position")
         state["open_positions"] = [op] if op is not None else []
@@ -414,7 +423,6 @@ def load_state() -> dict:
 
 
 def save_state(state: dict) -> None:
-    """Atomic write: a crash mid-save can never leave a truncated state file."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     tmp = STATE_FILE.with_suffix(".json.tmp")
     with open(tmp, "w") as f:
@@ -487,6 +495,113 @@ def transfer_to_shard(amount_dollars: float, from_shard: int, to_shard: int) -> 
         return False
 
 
+# ── Order helpers (NEW) ───────────────────────────────────────────────────────
+
+def format_order_price(price_dollars: float, action: str) -> str:
+    """
+    Whole-cent price string, rounded in the direction that still crosses:
+    buys round UP, sells round DOWN. Plain round() pushed sells above a
+    sub-cent bid (e.g. bid 0.4350 → "0.44"), so IOC sells could never fill.
+    """
+    cents = price_dollars * 100.0
+    cents = math.ceil(cents - 1e-6) if action == "buy" else math.floor(cents + 1e-6)
+    cents = min(max(int(cents), 1), 99)
+    return f"{cents / 100:.2f}"
+
+
+def _num(v) -> float | None:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _first_num(d: dict, *keys) -> float | None:
+    for k in keys:
+        v = _num(d.get(k))
+        if v is not None:
+            return v
+    return None
+
+
+def _norm_price(p: float | None) -> float | None:
+    if p is None or p <= 0:
+        return None
+    return p / 100.0 if p > 1.0 else p
+
+
+def fetch_order(order_id: str) -> dict:
+    data = kalshi_get(f"/portfolio/orders/{order_id}", auth=True)
+    return data.get("order", data)
+
+
+def fetch_order_fills(order_id: str) -> tuple[int, float | None]:
+    """Sum fills for one order → (contracts, average YES price)."""
+    data  = kalshi_get("/portfolio/fills", params={"order_id": order_id}, auth=True)
+    total = notional = priced = 0.0
+    for f in data.get("fills", []):
+        if f.get("order_id") and f["order_id"] != order_id:
+            continue
+        c = _first_num(f, "count_fp", "count") or 0.0
+        p = _norm_price(_first_num(f, "yes_price_dollars", "price_dollars",
+                                   "yes_price", "price"))
+        total += c
+        if p is not None:
+            notional += c * p
+            priced   += c
+    avg = notional / priced if priced > 0 else None
+    return int(round(total)), avg
+
+
+def confirm_fill(order_id: str) -> tuple[int, float | None, str, dict]:
+    """
+    Poll until the order is terminal (or timeout), then reconcile against the
+    fills endpoint. Returns (fill_count, avg_fill_price, status, raw_order).
+    """
+    time.sleep(FILL_CONFIRM_INITIAL_DELAY)
+    deadline = time.time() + FILL_CONFIRM_TIMEOUT_SECONDS
+    order: dict = {}
+    status = ""
+    while True:
+        try:
+            order = fetch_order(order_id)
+        except Exception as e:
+            log(f"  CONFIRM: order fetch failed ({e})")
+        status    = (order.get("status") or "").lower()
+        remaining = _first_num(order, "remaining_count_fp", "remaining_count")
+        if status in TERMINAL_ORDER_STATUSES or remaining == 0 or time.time() >= deadline:
+            break
+        time.sleep(FILL_CONFIRM_POLL_SECONDS)
+
+    # Safety: an IOC should never rest, but cancel anything that did.
+    if status not in TERMINAL_ORDER_STATUSES and (
+        _first_num(order, "remaining_count_fp", "remaining_count") or 0
+    ) > 0:
+        try:
+            kalshi_delete(f"/portfolio/orders/{order_id}")
+            log(f"  CONFIRM: order {order_id} still resting (status={status!r}) — cancelled")
+        except Exception as e:
+            log(f"  CONFIRM: cancel failed for {order_id}: {e}")
+            tg(f"⚠️ <b>Could not cancel resting order [{MARKET_NAME}]</b>\n{order_id}\n{e}")
+        try:
+            order  = fetch_order(order_id)
+            status = (order.get("status") or status).lower()
+        except Exception:
+            pass
+
+    order_fill = int(round(_first_num(order, "fill_count_fp", "fill_count") or 0))
+    try:
+        fills_n, fills_px = fetch_order_fills(order_id)
+    except Exception as e:
+        log(f"  CONFIRM: fills fetch failed ({e}) — relying on order record")
+        fills_n, fills_px = 0, None
+
+    fill_count = max(order_fill, fills_n)
+    avg_price  = fills_px or _norm_price(_first_num(
+        order, "average_price_dollars", "average_price", "average_fill_price"))
+    return fill_count, avg_price, status, order
+
+
 # ── Order placement ───────────────────────────────────────────────────────────
 
 def place_order(
@@ -497,21 +612,20 @@ def place_order(
     dry_run: bool = False,
 ) -> dict | None:
     side      = "bid" if action == "buy" else "ask"
-    price_str = f"{price_dollars:.2f}"
+    price_str = format_order_price(price_dollars, action)
     body = {
         "ticker":                     ticker,
         "client_order_id":            str(uuid.uuid4()),
         "side":                       side,
         "count":                      str(int(n_contracts)),
         "price":                      price_str,
-        "time_in_force":              "good_till_canceled",
-        "expiration_time":            int(time.time()) + ORDER_FILL_TIMEOUT_SECONDS,
+        "time_in_force":              ORDER_TIME_IN_FORCE,
         "self_trade_prevention_type": "taker_at_cross",
         "exchange_index":             CRYPTO_EXCHANGE_INDEX,
     }
 
-    log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str}  "
-        f"side={side}  [{ticker}]  dry_run={dry_run}")
+    log(f"  ORDER: {action.upper()} {n_contracts} @ {price_str} (from {price_dollars:.4f})  "
+        f"side={side}  tif={ORDER_TIME_IN_FORCE}  [{ticker}]  dry_run={dry_run}")
 
     if dry_run:
         log("  DRY RUN — order not submitted")
@@ -519,23 +633,21 @@ def place_order(
             "order_id":           "DRY-RUN",
             "fill_count":         int(n_contracts),
             "remaining_count":    0,
-            "average_fill_price": price_dollars,
+            "average_fill_price": float(price_str),
         }
 
     try:
         resp     = kalshi_post("/portfolio/events/orders", body)
-        order_id = resp.get("order_id", "unknown")
-        log(f"  ORDER PLACED: id={order_id}  waiting {ORDER_FILL_TIMEOUT_SECONDS}s for fill...")
-        time.sleep(ORDER_FILL_TIMEOUT_SECONDS)
+        order_id = (resp.get("order") or {}).get("order_id") or resp.get("order_id", "unknown")
+        log(f"  ORDER SUBMITTED: id={order_id}  confirming fill...")
 
-        status     = kalshi_get(f"/portfolio/orders/{order_id}", auth=True)
-        order      = status.get("order", status)
-        log(f"  ORDER STATUS RAW: {order}")
-        fill_count = int(float(order.get("fill_count_fp") or order.get("fill_count") or 0))
-        fill_price = order.get("average_price") or order.get("yes_price_dollars") or price_str
+        fill_count, avg_price, status, order = confirm_fill(order_id)
+        fill_count = min(fill_count, int(n_contracts))
 
         if fill_count > 0:
-            log(f"  ORDER FILLED: {fill_count}/{n_contracts} @ {fill_price}")
+            fill_price = avg_price if avg_price is not None else float(price_str)
+            log(f"  ORDER FILLED: {fill_count}/{n_contracts} @ {fill_price:.4f}  "
+                f"(limit {price_str}, status={status!r})")
             return {
                 "order_id":           order_id,
                 "fill_count":         fill_count,
@@ -544,7 +656,7 @@ def place_order(
                 "price":              fill_price,
             }
 
-        log(f"  ORDER EXPIRED: no fill in {ORDER_FILL_TIMEOUT_SECONDS}s")
+        log(f"  ORDER NOT FILLED: status={status!r}  limit={price_str}  raw={order}")
         return None
 
     except requests.HTTPError as e:
@@ -557,13 +669,60 @@ def place_order(
         tg(f"⚠️ <b>Order error [{MARKET_NAME}]</b>\n{type(e).__name__}: {e}")
         return None
 
+
+def price_attempt(
+    signal: dict, state: dict, is_buy: bool, dir_key: str,
+) -> tuple[dict | None, str]:
+    """
+    Re-read the live book and re-price one order attempt.
+    Returns (pricing_dict, "") or (None, reason_to_stop).
+    """
+    book = fetch_book_quote(signal["ticker"])
+    bid, ask = book["yes_bid"], book["yes_ask"]
+
+    problem = quote_problem(bid, ask)
+    if problem:
+        return None, problem
+
+    if not is_buy and (bid < SELL_MIN_BID or (ask - bid) > SELL_MAX_SPREAD):
+        return None, f"SELL guard failed (bid={bid:.4f}, spread={ask - bid:.4f})"
+
+    min_edge = signal.get("min_acceptable_net_edge",
+                          MIN_NET_EDGE_BUY if is_buy else MIN_NET_EDGE_SELL)
+    px = limit_price_for(dir_key, signal["prob_low"], signal["prob_high"], bid, ask, min_edge)
+    if px["limit"] is None:
+        return None, (f"edge gone at live book: {px['edge_at_touch']:+.2%} at "
+                      f"{px['touch']:.2f} < {min_edge:+.2%} (bid={bid:.4f} ask={ask:.4f})")
+
+    kelly_prob = signal["prob_low"] if is_buy else signal["prob_high"]
+    n, alloc = kelly_contracts(kelly_prob, px["limit"],
+                               state["portfolio_value"], state["available_balance"], dir_key)
+    if n == 0:
+        return None, "Kelly rounds to 0 contracts at live price"
+
+    fee = kalshi_taker_fee(n, px["limit"])
+    raw = (signal["prob_low"] - px["touch"]) if is_buy else (px["touch"] - signal["prob_high"])
+    return {
+        "yes_bid":           bid,
+        "yes_ask":           ask,
+        "bid_size":          book["bid_size"],
+        "ask_size":          book["ask_size"],
+        "quote_source":      book["source"],
+        "trade_price":       px["limit"],
+        "touch_price":       px["touch"],
+        "net_edge":          px["edge_at_touch"],
+        "net_edge_at_limit": px["edge_at_limit"],
+        "raw_edge":          raw,
+        "n_contracts":       n,
+        "dollar_allocation": alloc,
+        "total_fee":         fee,
+        "net_cost":          alloc + fee,
+    }, ""
+
+
 # ── Settlement ────────────────────────────────────────────────────────────────
 
 def fetch_market_result(ticker: str) -> tuple[bool | None, str]:
-    """
-    Returns (yes_won, settlement_value). yes_won is None if not yet settled or
-    the fetch failed. Uses Kalshi's `result` field as the authoritative outcome.
-    """
     try:
         data = kalshi_get(f"/markets/{ticker}")
     except Exception as e:
@@ -591,20 +750,11 @@ def apply_settlement(
     source: str,
     settlement_value: str = "",
 ) -> dict:
-    """
-    Shared accounting for automatic and manual settlement. Returns the CSV row.
-
-    portfolio_value tracks analytically between settlements and re-anchors to
-    Kalshi once all positions are cleared. available_balance always syncs from
-    Kalshi so sizing is correct even when multiple positions are open.
-    """
     net_pnl          = gross_pnl(pos["direction"], pos["n_contracts"],
                                  pos["trade_price"], yes_won) - pos["total_fee"]
     portfolio_before = state["portfolio_value"]
     portfolio_after  = portfolio_before + net_pnl
 
-    # Remove this position before the balance fetch so the Kalshi call reflects
-    # its absence (margin released).
     state["open_positions"] = [
         p for p in state.get("open_positions", [])
         if p["trade_id"] != pos["trade_id"]
@@ -620,9 +770,6 @@ def apply_settlement(
         real_balance = fetch_kalshi_balance()
         if real_balance > 0:
             state["available_balance"] = real_balance
-            # Re-anchor portfolio_value to Kalshi only when all positions have cleared;
-            # otherwise keep the analytical running total so we don't undercount equity
-            # that's still tied up in open positions.
             if not state["open_positions"]:
                 portfolio_after = real_balance
 
@@ -661,14 +808,11 @@ def apply_settlement(
         "vol_bucket":          pos.get("vol_bucket", ""),
         "calibration_version": pos.get("calibration_version", ""),
         "settlement_source":   source,
+        "limit_price":         pos.get("limit_price", ""),
     }
 
 
 def settle_positions(state: dict, now: datetime) -> list[dict]:
-    """
-    Try to settle every overdue open position. Returns a list of settled CSV rows.
-    Iterates a snapshot of the list so mutations inside apply_settlement are safe.
-    """
     settled = []
     for pos in list(state.get("open_positions", [])):
         close_time = datetime.fromisoformat(pos["close_time"])
@@ -712,13 +856,6 @@ def announce_settlement(row: dict, state: dict) -> None:
 
 
 def force_settle(selector: str | None, yes_won: bool) -> None:
-    """
-    Manual settlement from Telegram. Only fixes the bot's bookkeeping — Kalshi
-    settles the real money on its own. Verify the result on Kalshi first.
-
-    selector: trade_id (e.g. 'T0003') or full ticker string.
-              May be None when exactly one position is open.
-    """
     with _state_lock:
         state     = _state_ref
         positions = state.get("open_positions", [])
@@ -817,11 +954,6 @@ def handle_command(text: str) -> None:
         tg(recent_signals_text())
 
     elif cmd in ("/settle", "settle"):
-        # Accepted forms:
-        #   /settle yes
-        #   /settle no
-        #   /settle T0003 yes
-        #   /settle KXBTC-24DEC99-T12345 no
         rest = parts[1:]
         if len(rest) == 1 and rest[0].lower() in ("yes", "no"):
             force_settle(None, rest[0].lower() == "yes")
@@ -941,12 +1073,10 @@ def startup_sync(state: dict) -> None:
 class CycleContext:
     """State that lives across cycles but is not persisted to disk."""
     def __init__(self) -> None:
-        self.stuck_alert_for: set[str] = set()   # trade_ids already alerted
+        self.stuck_alert_for: set[str] = set()
 
 
 def run_one_cycle(state: dict, dry_run: bool, ctx: CycleContext) -> str:
-    """Runs one cycle under the state lock. Returns 'paused' or 'sleep'.
-    All sleeping happens in run(), outside the lock."""
     with _state_lock:
         return _cycle_body(state, dry_run, ctx)
 
@@ -999,8 +1129,6 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         f"open positions: {n_open}")
 
     # ── E. Reconcile available_balance with Kalshi before sizing ─────────────
-    # No "already holding → skip" block; the balance check (step I) naturally
-    # prevents over-allocation. Per-ticker dedup happens after the signal (step F).
     if not dry_run:
         real_balance = fetch_kalshi_balance()
         if real_balance <= 0:
@@ -1036,8 +1164,6 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         return "sleep"
 
     # ── D. Per-ticker dedup ───────────────────────────────────────────────────
-    # Prevents doubling up if the same ticker is already open (e.g. settlement
-    # is delayed from the previous window).
     ticker = signal["ticker"]
     if any(p["ticker"] == ticker for p in state.get("open_positions", [])):
         reason = f"Already holding {ticker}"
@@ -1045,76 +1171,11 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         log_pass(now, signal, reason, state)
         return "sleep"
 
-    direction   = decision
-    dir_key     = signal["direction_key"]
-    is_buy      = dir_key == "buy"
-    n_contracts = signal["n_contracts"]
-    trade_price = signal["trade_price"]
+    direction = decision
+    dir_key   = signal["direction_key"]
+    is_buy    = dir_key == "buy"
 
-    # ── G. Recheck quote if the signal has aged ───────────────────────────────
-    signal_age = (datetime.now(timezone.utc) - signal["now"]).total_seconds()
-    if signal_age > RECHECK_AFTER_SECONDS:
-        try:
-            fresh_bid, fresh_ask = fetch_quote(signal["ticker"])
-        except Exception as e:
-            log(f"  RECHECK: quote fetch failed ({e}) — skipping trade")
-            return "sleep"
-
-        problem = quote_problem(fresh_bid, fresh_ask)
-        if problem:
-            log(f"  RECHECK: {problem} — skipping trade")
-            return "sleep"
-
-        raw_buy, net_buy, raw_sell, net_sell = compute_edges(
-            signal["prob_low"], signal["prob_high"], fresh_bid, fresh_ask
-        )
-        min_edge = signal.get("min_acceptable_net_edge",
-                              MIN_NET_EDGE_BUY if is_buy else MIN_NET_EDGE_SELL)
-
-        if is_buy:
-            fresh_raw, fresh_net = raw_buy, net_buy
-            new_price = min(fresh_ask + 0.01, 0.99)
-        else:
-            fresh_raw, fresh_net = raw_sell, net_sell
-            new_price = fresh_bid
-            if fresh_bid < SELL_MIN_BID or (fresh_ask - fresh_bid) > SELL_MAX_SPREAD:
-                reason = (f"SELL guard failed on recheck (bid={fresh_bid:.4f}, "
-                          f"spread={fresh_ask - fresh_bid:.4f})")
-                log(f"  RECHECK: {reason} — skipping trade")
-                log_pass(now, signal, reason, state, net_edge=fresh_net)
-                return "sleep"
-
-        if fresh_net < min_edge:
-            reason = f"Edge vanished on recheck ({signal['net_edge']:+.2%} → {fresh_net:+.2%})"
-            log(f"  RECHECK: {reason} — skipping trade")
-            log_pass(now, signal, reason, state, net_edge=fresh_net)
-            return "sleep"
-
-        kelly_prob = signal["prob_low"] if is_buy else signal["prob_high"]
-        n_contracts, dollar_allocation = kelly_contracts(
-            kelly_prob, new_price,
-            state["portfolio_value"], state["available_balance"], dir_key,
-        )
-        if n_contracts == 0:
-            reason = "Kelly rounds to 0 contracts after reprice"
-            log(f"  RECHECK: {reason} — skipping")
-            log_pass(now, signal, reason, state, net_edge=fresh_net)
-            return "sleep"
-
-        trade_price = new_price
-        total_fee   = kalshi_taker_fee(n_contracts, trade_price)
-        signal.update(
-            n_contracts=n_contracts, dollar_allocation=dollar_allocation,
-            total_fee=total_fee, net_cost=dollar_allocation + total_fee,
-            trade_price=trade_price, net_edge=fresh_net, raw_edge=fresh_raw,
-            yes_bid=fresh_bid, yes_ask=fresh_ask,
-        )
-        log(f"  RECHECK: age={signal_age:.1f}s  bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
-            f"edge → {fresh_net:+.2%}  resized to {n_contracts} @ {trade_price:.4f}")
-    else:
-        log(f"  RECHECK: skipped (signal age={signal_age:.1f}s — still fresh)")
-
-    # ── H. Hard staleness cutoff on the model inputs ──────────────────────────
+    # ── G. Hard staleness cutoff on the model inputs ──────────────────────────
     signal_age = (datetime.now(timezone.utc) - signal["now"]).total_seconds()
     max_age    = signal.get("signal_max_age_seconds", SIGNAL_MAX_AGE_SECONDS)
     if signal_age > max_age:
@@ -1123,107 +1184,88 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         log_pass(now, signal, reason, state)
         return "sleep"
 
-    # ── I. Final affordability check (after any reprice) ──────────────────────
-    log(f"  BALANCE CHECK: available=${state['available_balance']:.2f}  "
-        f"net_cost=${signal['net_cost']:.2f}  n={n_contracts}  price={trade_price:.4f}  "
+    log(f"  SIGNAL PRICING: touch={signal.get('touch_price')}  limit={signal['trade_price']:.2f}  "
         f"edge_at_prices={signal.get('edge_at_prices')}")
-    if signal["net_cost"] > state["available_balance"] + 1e-9:
-        reason = (f"Net cost ${signal['net_cost']:.2f} exceeds available "
-                  f"${state['available_balance']:.2f}")
-        log(f"  Skipping — {reason}")
-        log_pass(now, signal, reason, state)
-        return "sleep"
 
-    # ── J. Place order ────────────────────────────────────────────────────────
-    order_resp = None
+    # ── H. Price every attempt from the LIVE book, then send an IOC order ─────
+    order_resp   = None
+    attempt_info = None
+    last_reason  = "no attempt made"
+    attempt      = 0
     for attempt in range(1, ORDER_MAX_ATTEMPTS + 1):
-
-        # Reprice on attempts after the first
         if attempt > 1:
-            try:
-                fresh_bid, fresh_ask = fetch_quote(signal["ticker"])
-            except Exception as e:
-                log(f"  REPRICE: quote fetch failed ({e}) — stopping attempts")
-                break
+            time.sleep(ORDER_RETRY_DELAY_SECONDS)
 
-            problem = quote_problem(fresh_bid, fresh_ask)
-            if problem:
-                log(f"  REPRICE: {problem} — stopping attempts")
-                break
+        try:
+            info, reason = price_attempt(signal, state, is_buy, dir_key)
+        except Exception as e:
+            last_reason = f"book fetch failed: {type(e).__name__}: {e}"
+            log(f"  ATTEMPT {attempt}: {last_reason} — stopping")
+            break
+        if info is None:
+            last_reason = reason
+            log(f"  ATTEMPT {attempt}: {reason} — stopping")
+            break
 
-            raw_buy, net_buy, raw_sell, net_sell = compute_edges(
-                signal["prob_low"], signal["prob_high"], fresh_bid, fresh_ask
-            )
-            min_edge = signal.get("min_acceptable_net_edge",
-                                  MIN_NET_EDGE_BUY if is_buy else MIN_NET_EDGE_SELL)
+        if info["net_cost"] > state["available_balance"] + 1e-9:
+            last_reason = (f"net cost ${info['net_cost']:.2f} exceeds available "
+                           f"${state['available_balance']:.2f}")
+            log(f"  ATTEMPT {attempt}: {last_reason} — stopping")
+            break
 
-            if is_buy:
-                fresh_net = net_buy
-                new_price = min(fresh_ask + 0.01, 0.99)
-            else:
-                fresh_net = net_sell
-                new_price = fresh_bid
-                if fresh_bid < SELL_MIN_BID or (fresh_ask - fresh_bid) > SELL_MAX_SPREAD:
-                    log(f"  REPRICE: SELL guard failed (bid={fresh_bid:.4f}) — stopping")
-                    break
-
-            if fresh_net < min_edge:
-                log(f"  REPRICE: edge gone ({fresh_net:+.2%} < {min_edge:+.2%}) — stopping")
-                log_pass(now, signal, f"Edge gone on reprice attempt {attempt}", state,
-                         net_edge=fresh_net)
-                break
-
-            trade_price = new_price
-            n_contracts, dollar_allocation = kelly_contracts(
-                signal["prob_low"] if is_buy else signal["prob_high"],
-                trade_price,
-                state["portfolio_value"], state["available_balance"], dir_key,
-            )
-            if n_contracts == 0:
-                log(f"  REPRICE: Kelly=0 after reprice — stopping")
-                break
-
-            log(f"  REPRICE attempt {attempt}: bid={fresh_bid:.4f} ask={fresh_ask:.4f}  "
-                f"new_price={trade_price:.4f}  edge={fresh_net:+.2%}")
+        attempt_info = info
+        log(f"  ATTEMPT {attempt}/{ORDER_MAX_ATTEMPTS} [{info['quote_source']}]: "
+            f"bid={info['yes_bid']:.4f} x{info['bid_size']:.0f}  "
+            f"ask={info['yes_ask']:.4f} x{info['ask_size']:.0f}  "
+            f"touch={info['touch_price']:.2f}  limit={info['trade_price']:.2f}  "
+            f"n={info['n_contracts']}  edge@touch={info['net_edge']:+.2%}  "
+            f"edge@limit={info['net_edge_at_limit']:+.2%}")
 
         order_resp = place_order(
-            ticker=signal["ticker"], action=dir_key, n_contracts=n_contracts,
-            price_dollars=trade_price, dry_run=dry_run,
+            ticker=ticker, action=dir_key, n_contracts=info["n_contracts"],
+            price_dollars=info["trade_price"], dry_run=dry_run,
         )
         if order_resp is not None:
             break
-        log(f"  ATTEMPT {attempt}/{ORDER_MAX_ATTEMPTS} unfilled")
+        last_reason = f"IOC unfilled at limit {info['trade_price']:.2f}"
+
+    if attempt_info is not None:
+        signal.update(attempt_info)
 
     if order_resp is None:
-        reason = f"Order unfilled after {ORDER_MAX_ATTEMPTS} attempts"
+        reason = f"Order unfilled after {attempt} attempt(s): {last_reason}"
         log(f"  {reason}")
-        log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
+        log_pass(now, signal, reason, state,
+                 net_edge=attempt_info["net_edge"] if attempt_info else signal.get("net_edge"))
         return "sleep"
 
     order_id   = order_resp.get("order_id", "unknown")
-    fill_count = int(float(order_resp.get("fill_count", n_contracts)))
+    fill_count = int(float(order_resp.get("fill_count", 0)))
     if fill_count <= 0:
-        reason = f"Order unfilled after {ORDER_MAX_ATTEMPTS} attempts"
+        reason = f"Order reported zero fill after {attempt} attempt(s)"
         log(f"  {reason}")
         log_pass(now, signal, reason, state, net_edge=signal.get("net_edge"))
         return "sleep"
-    raw_fill   = order_resp.get("average_fill_price") or order_resp.get("price") or trade_price
+
+    raw_fill   = order_resp.get("average_fill_price") or order_resp.get("price") or signal["trade_price"]
     fill_price = float(raw_fill)
     if fill_price > 1.0:
         fill_price /= 100.0
     actual_allocation = fill_count * (fill_price if is_buy else (1.0 - fill_price))
     actual_fee        = kalshi_taker_fee(fill_count, fill_price)
+    slippage          = (fill_price - signal["touch_price"]) if is_buy else (signal["touch_price"] - fill_price)
 
     trade_id = f"T{state['next_trade_id']:04d}"
     position = {
         "trade_id":            trade_id,
         "entered_at":          now.isoformat(),
-        "ticker":              signal["ticker"],
+        "ticker":              ticker,
         "strike":              signal["strike"],
         "close_time":          signal["close_time"].isoformat(),
         "direction":           direction,
         "n_contracts":         fill_count,
         "trade_price":         fill_price,
+        "limit_price":         signal["trade_price"],
         "dollar_allocation":   actual_allocation,
         "total_fee":           actual_fee,
         "net_cost":            actual_allocation + actual_fee,
@@ -1255,18 +1297,20 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
 
     mode = "DRY RUN" if dry_run else "LIVE"
     log_trade_opened(state, signal, position)
-    log(f"\n  → ORDER PLACED [{mode}]: {direction}  {fill_count} contracts @ {fill_price:.4f}  "
-        f"[{signal['ticker']}]  order_id={order_id}  trade_id={trade_id}  "
-        f"total open: {len(state['open_positions'])}")
+    log(f"\n  → ORDER FILLED [{mode}]: {direction}  {fill_count} contracts @ {fill_price:.4f}  "
+        f"(limit {signal['trade_price']:.2f}, touch {signal['touch_price']:.2f}, "
+        f"slippage {slippage * 100:+.1f}c)  [{ticker}]  order_id={order_id}  "
+        f"trade_id={trade_id}  total open: {len(state['open_positions'])}")
     tg(
         f"📈 <b>Position opened [{mode}] [{MARKET_NAME}]</b>\n"
         f"Trade ID: {trade_id}\n"
-        f"Ticker: {signal['ticker']}\n"
+        f"Ticker: {ticker}\n"
         f"Direction: <b>{direction}</b>\n"
-        f"Strike: ${signal['strike']:,.2f}  |  BTC: ${signal['origin_price']:,.2f}\n"
+        f"Strike: ${signal['strike']:,.2f}  |  Spot: ${signal['origin_price']:,.2f}\n"
         f"Model P(YES): {signal['model_prob']:.1%}  "
         f"[{signal['prob_low']:.1%}, {signal['prob_high']:.1%}]  ({signal.get('vol_bucket', '-')})\n"
-        f"Fill: {fill_count} contracts @ {fill_price:.4f}\n"
+        f"Fill: {fill_count} contracts @ {fill_price:.4f}  "
+        f"(limit {signal['trade_price']:.2f}, slippage {slippage * 100:+.1f}c)\n"
         f"Net edge: {signal['net_edge']:+.1%}\n"
         f"Order ID: {order_id}\n"
         f"Closes: {signal['close_time'].strftime('%H:%M UTC')}\n"

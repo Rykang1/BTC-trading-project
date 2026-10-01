@@ -8,41 +8,44 @@ Imported by live_trading.py, calibration.py and refit_calibration.py.
 
 Exposes:
     get_signal(portfolio_value, available_balance) -> dict
+    fetch_book_quote(ticker) -> dict          (live order book, snapshot fallback)
+    limit_price_for(...) -> dict              (tick-aware limit pricing)
 
 Model:
     sigma_raw  = 60/40 blend of close-to-close and Garman-Klass vol, each
                  blended over 4 / 16 / 48 fifteen-minute bars (50/30/20)
-    sigma_seas = sigma_raw × HOURLY_VOL_MULT[hour_utc]   ← NEW: intraday seasonality
+    sigma_seas = sigma_raw × HOURLY_VOL_MULT[hour_utc]
     bucket     = vol regime of sigma_seas (edges from calibration params)
     sigma_eff  = sigma_seas × VOL_SCALE[bucket] × sqrt(remaining / 16)
     d2         = ln(S/K) / sigma_eff
-    raw_prob   = Student-t(T_DOF) CDF(d2)          ← T_DOF now calibratable (default 5)
-    momentum   = (S - open_of_window) / (sigma_seas × sqrt(remaining/16))   ← NEW
+    raw_prob   = Student-t(T_DOF) CDF(d2)
+    momentum   = (S - open_of_window) / (sigma_seas × sqrt(remaining/16))
     P(YES)     = sigmoid(slope[b] × logit(raw_prob)
-                         + mom_coef[b] × momentum    ← NEW
+                         + mom_coef[b] × momentum
                          + intercept[b])
 
-    Why native 15-min units:
-        Annualizing produces σ√T ≈ 0.001, making d2 explode to ±20 for any
-        realistic price gap. Working in 15-min units keeps d2 in ±1 to ±4,
-        where the CDF resolves to real probabilities.
+Quotes (CHANGED):
+    Quotes now come from the live order book (/markets/{ticker}/orderbook),
+    falling back to the /markets/{ticker} snapshot only if the book fetch fails.
+    The snapshot can lag the book, which caused IOC orders priced off it to
+    miss levels that were already gone.
 
-Calibration:
-    Bucket edges, per-bucket vol scales, per-bucket Platt constants (now 3
-    params: slope, mom_coef, intercept), hourly seasonality table, and T_DOF
-    live in calibration_params.json (written by calibration.py).
-    The file is re-checked on every get_signal() call and hot-reloaded when it
-    changes. If the file is missing or invalid, built-in defaults reproduce the
-    original backtest-fitted model exactly (VOL_SCALE = 0.8684, no seasonality,
-    no momentum, T_DOF = 5).
+Execution pricing (CHANGED):
+    The book quotes sub-cent prices but orders are submitted in whole cents.
+    limit_price_for() rounds in the direction that still crosses the touch
+    (buys: ceil the ask, sells: floor the bid), then walks the limit up to
+    MAX_SLIPPAGE_DOLLARS further while net edge at that price stays at or
+    above the minimum. The limit is a cap — IOC fills at resting prices, so
+    a deeper limit only matters when the touch has moved.
 
 Edge logic:
-    BUY YES  if prob_low  - yes_ask - fee ≥ MIN_NET_EDGE_BUY  (5%)
-    SELL YES if yes_bid   - prob_high - fee ≥ MIN_NET_EDGE_SELL (8%)
+    BUY YES  if prob_low  - ask_tick - fee ≥ MIN_NET_EDGE_BUY  (5%)
+    SELL YES if bid_tick  - prob_high - fee ≥ MIN_NET_EDGE_SELL (8%)
 
 Sizing:
     Fee-aware Kelly on the conservative band edge (prob_low for buys,
-    prob_high for sells), × KELLY_FRACTION, capped per direction.
+    prob_high for sells), evaluated at the LIMIT price (worst case),
+    × KELLY_FRACTION, capped per direction.
 """
 
 from __future__ import annotations
@@ -101,11 +104,15 @@ SELL_MIN_BID               = 0.08
 SELL_MAX_SPREAD            = 0.10
 SIGNAL_MAX_AGE_SECONDS     = 120
 
+# ── Execution pricing (NEW) ───────────────────────────────────────────────────
+
+PRICE_TICK           = 0.01   # granularity of submitted order prices
+MAX_SLIPPAGE_DOLLARS = 0.03   # max distance past the touch the limit may go.
+                              # 0.0 = only ever hit the tick-rounded touch.
+ORDERBOOK_DEPTH      = 10
+
 # ── Model parameters ──────────────────────────────────────────────────────────
 
-# T_DOF: default 5 (Student-t degrees of freedom). Overridden by calibration_params.json
-# when fitted — see calibration.py fit_t_dof(). Kept here as the fallback for
-# DEFAULT_CALIBRATION so the legacy model is reproduced exactly when no file exists.
 T_DOF = 5
 
 VOL_SHORT_BARS    = 4
@@ -141,16 +148,12 @@ VOL_BUCKET_LABELS = ["very_low", "low", "medium", "high", "very_high"]
 LEGACY_VOL_SCALE      = 0.8684
 _LEGACY_SCALED_EDGES  = [0.001267, 0.001608, 0.002021, 0.002736]
 
-# Neutral hourly multiplier (all 1.0) — used by DEFAULT_CALIBRATION so that
-# the legacy model is reproduced exactly when no calibration file exists.
 _NEUTRAL_HOURLY_MULT: list[float] = [1.0] * 24
 
 DEFAULT_CALIBRATION: dict = {
     "version": "legacy-default",
     "bucket_edges_raw": [e / LEGACY_VOL_SCALE for e in _LEGACY_SCALED_EDGES],
     "vol_scale_by_bucket": {b: LEGACY_VOL_SCALE for b in VOL_BUCKET_LABELS},
-    # Platt params are now 3-element lists: [slope, mom_coef, intercept].
-    # Legacy values preserve the original 2-param model by setting mom_coef = 0.
     "platt_by_vol": {
         "very_low":  [1.0926, 0.0, 0.0484],
         "low":       [1.1277, 0.0, 0.0002],
@@ -176,15 +179,12 @@ def validate_calibration(params: dict) -> dict:
     if any(not (0.1 <= s <= 5.0) for s in scales.values()):
         raise ValueError(f"vol scale out of range [0.1, 5]: {scales}")
 
-    # Platt entries: accept legacy 2-element [slope, intercept] and silently
-    # upgrade them to 3-element [slope, 0.0, intercept] so old calibration
-    # files continue to work without manual editing.
     raw_platt = params["platt_by_vol"]
     platt: dict[str, list[float]] = {}
     for b in VOL_BUCKET_LABELS:
         entry = [float(x) for x in raw_platt[b]]
         if len(entry) == 2:
-            entry = [entry[0], 0.0, entry[1]]   # upgrade legacy format
+            entry = [entry[0], 0.0, entry[1]]
         if len(entry) != 3:
             raise ValueError(f"platt_by_vol[{b}] must have 2 or 3 elements, got {entry}")
         slope, mom_coef, intercept = entry
@@ -201,7 +201,6 @@ def validate_calibration(params: dict) -> dict:
     if len(glob) == 2:
         glob = [glob[0], 0.0, glob[1]]
 
-    # Hourly vol multiplier: 24 floats, all positive.
     raw_mult = params.get("hourly_vol_mult", _NEUTRAL_HOURLY_MULT)
     hourly_mult = [float(x) for x in raw_mult]
     if len(hourly_mult) != 24:
@@ -209,7 +208,6 @@ def validate_calibration(params: dict) -> dict:
     if any(m <= 0 for m in hourly_mult):
         raise ValueError(f"hourly_vol_mult entries must all be positive: {hourly_mult}")
 
-    # T_DOF: fitted degrees of freedom for the Student-t distribution.
     t_dof = float(params.get("t_dof", T_DOF))
     if not (2.0 <= t_dof <= 50.0):
         raise ValueError(f"t_dof out of range [2, 50]: {t_dof}")
@@ -265,7 +263,6 @@ load_calibration()
 
 
 def assign_vol_bucket(sigma_seas: float, params: dict | None = None) -> str:
-    """Bucket is assigned on the seasonality-adjusted sigma, not sigma_raw."""
     edges = (params or _calibration)["bucket_edges_raw"]
     for i, edge in enumerate(edges):
         if sigma_seas < edge:
@@ -278,7 +275,6 @@ def get_vol_scale(bucket: str, params: dict | None = None) -> float:
 
 
 def get_hourly_mult(hour_utc: int, params: dict | None = None) -> float:
-    """Return the seasonality multiplier for the given UTC hour (0-23)."""
     mult = (params or _calibration).get("hourly_vol_mult", _NEUTRAL_HOURLY_MULT)
     return float(mult[hour_utc % 24])
 
@@ -293,10 +289,6 @@ def calibrate_prob(
     momentum: float = 0.0,
     params: dict | None = None,
 ) -> float:
-    """
-    Platt scaling extended with a momentum term.
-    platt_by_vol[bucket] = [slope, mom_coef, intercept]
-    """
     p = params or _calibration
     entry = p["platt_by_vol"].get(bucket, p["platt_global"])
     slope, mom_coef, intercept = entry[0], entry[1], entry[2]
@@ -546,10 +538,6 @@ def validate_resampled_bars(df15: pd.DataFrame) -> None:
 
 
 def compute_vol_components(open_, high, low, close) -> dict:
-    """
-    Pure vol calculation on 15-min OHLC arrays (oldest → newest, last element
-    may be the partial current bar). Shared by the live signal and calibration.py.
-    """
     o = np.asarray(open_, dtype=float)
     h = np.asarray(high,  dtype=float)
     l = np.asarray(low,   dtype=float)
@@ -594,7 +582,6 @@ def estimate_vol_15m(df: pd.DataFrame, now_utc: datetime | None = None) -> dict:
         df15["Open"].values, df15["High"].values, df15["Low"].values, df15["Close"].values
     )
 
-    # Apply intraday seasonality multiplier keyed on the current UTC hour.
     hour_utc   = (now_utc or datetime.now(timezone.utc)).hour
     seas_mult  = get_hourly_mult(hour_utc)
     sigma_seas = vol["sigma_raw"] * seas_mult
@@ -646,15 +633,13 @@ def compute_prob_band(
     sigma_unc: float,
     T_minutes: float,
     bucket: str,
-    window_open: float | None = None,   # NEW: open price at window start (for momentum)
+    window_open: float | None = None,
     params: dict | None = None,
 ) -> dict:
     remaining  = max(T_minutes, 1.0)
     time_scale = math.sqrt(remaining / TOTAL_MINUTES)
     sigma_eff  = sigma_scaled * time_scale
 
-    # Momentum: normalised move of spot away from window open, in sigma units.
-    # Zero if window_open is unavailable (e.g. very early in the window).
     if window_open is not None and window_open > 0 and sigma_eff > 0:
         momentum = math.log(S / window_open) / sigma_eff
     else:
@@ -690,7 +675,7 @@ def predict_prob_above(
     origin_price: float,
     strike: float,
     T_minutes: float,
-    window_open: float | None = None,   # NEW: pass the 15-min window open price
+    window_open: float | None = None,
     now_utc: datetime | None = None,
 ) -> tuple[float, float, float, dict]:
     vol  = estimate_vol_15m(df, now_utc=now_utc)
@@ -799,13 +784,88 @@ def _parse_price(dollars_val, cents_val):
     return v
 
 
-def fetch_quote(ticker: str) -> tuple[float | None, float | None]:
+def fetch_snapshot_quote(ticker: str) -> tuple[float | None, float | None]:
+    """Top of book from the /markets/{ticker} snapshot. Can lag the live book."""
     data = kalshi_get(f"/markets/{ticker}")
     m    = data.get("market", data)
     return (
         _parse_price(m.get("yes_bid_dollars"), m.get("yes_bid")),
         _parse_price(m.get("yes_ask_dollars"), m.get("yes_ask")),
     )
+
+
+def _parse_level(level) -> tuple[float | None, float]:
+    """
+    One order-book level → (price_dollars, size). Accepts the shapes Kalshi has
+    used: [cents, qty], ["0.4200", "100"], or {"price"/"price_dollars", "count"/...}.
+    """
+    try:
+        if isinstance(level, dict):
+            raw_p = level.get("price_dollars", level.get("price"))
+            raw_q = (level.get("count_fp") or level.get("count")
+                     or level.get("quantity") or level.get("size") or 0)
+        else:
+            raw_p, raw_q = level[0], level[1]
+        p = float(raw_p)
+        q = float(raw_q)
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None, 0.0
+    if p > 1.0:
+        p /= 100.0
+    if not (0.0 < p < 1.0) or q <= 0:
+        return None, 0.0
+    return round(p, 4), q
+
+
+def _best_level(levels) -> tuple[float | None, float]:
+    """Highest-priced bid among levels (Kalshi books list bids only)."""
+    best_p, best_q = None, 0.0
+    for lvl in levels or []:
+        p, q = _parse_level(lvl)
+        if p is not None and (best_p is None or p > best_p):
+            best_p, best_q = p, q
+    return best_p, best_q
+
+
+def fetch_orderbook_quote(ticker: str, depth: int = ORDERBOOK_DEPTH) -> dict:
+    """
+    Live top of book from /markets/{ticker}/orderbook.
+    Kalshi's book lists YES bids and NO bids; YES ask = 1 − best NO bid.
+    """
+    data = kalshi_get(f"/markets/{ticker}/orderbook", {"depth": depth})
+    ob   = data.get("orderbook_fp") or data.get("orderbook") or data
+    yes_levels = ob.get("yes_dollars") or ob.get("yes") or []
+    no_levels  = ob.get("no_dollars")  or ob.get("no")  or []
+
+    yes_bid, bid_size  = _best_level(yes_levels)
+    no_bid,  ask_size  = _best_level(no_levels)
+    yes_ask = round(1.0 - no_bid, 4) if no_bid is not None else None
+    return {"yes_bid": yes_bid, "yes_ask": yes_ask,
+            "bid_size": bid_size, "ask_size": ask_size, "source": "orderbook"}
+
+
+def fetch_book_quote(ticker: str) -> dict:
+    """
+    Preferred quote source: the live order book. Falls back to the market
+    snapshot if the book call fails or comes back one-sided.
+    """
+    try:
+        book = fetch_orderbook_quote(ticker)
+        if book["yes_bid"] is not None and book["yes_ask"] is not None:
+            return book
+        print(f"  QUOTE: order book one-sided for {ticker} "
+              f"(bid={book['yes_bid']} ask={book['yes_ask']}) — using snapshot")
+    except Exception as e:
+        print(f"  QUOTE: order book fetch failed for {ticker} ({e}) — using snapshot")
+    bid, ask = fetch_snapshot_quote(ticker)
+    return {"yes_bid": bid, "yes_ask": ask,
+            "bid_size": 0.0, "ask_size": 0.0, "source": "snapshot"}
+
+
+def fetch_quote(ticker: str) -> tuple[float | None, float | None]:
+    """Backward-compatible (bid, ask) — now sourced from the live book."""
+    q = fetch_book_quote(ticker)
+    return q["yes_bid"], q["yes_ask"]
 
 
 def quote_problem(yes_bid: float | None, yes_ask: float | None) -> str | None:
@@ -830,6 +890,73 @@ def compute_edges(
         raw_buy,  raw_buy  - fee_per_contract(yes_ask),
         raw_sell, raw_sell - fee_per_contract(yes_bid),
     )
+
+
+# ── Execution pricing (NEW) ───────────────────────────────────────────────────
+
+def ceil_to_tick(price: float, tick: float = PRICE_TICK) -> float:
+    return round(math.ceil(round(price / tick, 6)) * tick, 2)
+
+
+def floor_to_tick(price: float, tick: float = PRICE_TICK) -> float:
+    return round(math.floor(round(price / tick, 6)) * tick, 2)
+
+
+def net_edge_at(price: float, direction: str, prob_low: float, prob_high: float) -> float:
+    """Net edge per contract if filled at `price` (YES terms)."""
+    if direction == "buy":
+        return prob_low - price - fee_per_contract(price)
+    return price - prob_high - fee_per_contract(price)
+
+
+def limit_price_for(
+    direction: str,
+    prob_low: float,
+    prob_high: float,
+    yes_bid: float,
+    yes_ask: float,
+    min_edge: float,
+    max_slippage: float = MAX_SLIPPAGE_DOLLARS,
+) -> dict:
+    """
+    Choose a whole-cent limit price that is guaranteed to cross the touch.
+
+        buy : touch = ceil(ask)   then step up   while edge ≥ min_edge
+        sell: touch = floor(bid)  then step down while edge ≥ min_edge
+
+    Never goes more than max_slippage past the raw touch.
+    Returns {"limit", "touch", "edge_at_limit", "edge_at_touch"}; limit is None
+    when even the touch fails min_edge.
+    """
+    if direction == "buy":
+        touch = min(ceil_to_tick(yes_ask), 0.99)
+        step  = PRICE_TICK
+        bound = min(yes_ask + max_slippage, 0.99)
+    elif direction == "sell":
+        touch = max(floor_to_tick(yes_bid), 0.01)
+        step  = -PRICE_TICK
+        bound = max(yes_bid - max_slippage, 0.01)
+    else:
+        raise ValueError(f"direction must be 'buy' or 'sell', got {direction!r}")
+
+    edge_touch = net_edge_at(touch, direction, prob_low, prob_high)
+    if edge_touch < min_edge:
+        return {"limit": None, "touch": touch,
+                "edge_at_limit": edge_touch, "edge_at_touch": edge_touch}
+
+    limit = touch
+    while True:
+        nxt = round(limit + step, 2)
+        past_bound = nxt > bound + 1e-9 if direction == "buy" else nxt < bound - 1e-9
+        if past_bound or not (0.01 <= nxt <= 0.99):
+            break
+        if net_edge_at(nxt, direction, prob_low, prob_high) < min_edge:
+            break
+        limit = nxt
+
+    return {"limit": limit, "touch": touch,
+            "edge_at_limit": net_edge_at(limit, direction, prob_low, prob_high),
+            "edge_at_touch": edge_touch}
 
 
 # ── Main signal function ──────────────────────────────────────────────────────
@@ -900,15 +1027,12 @@ def get_signal(
                      f"(max={MAX_MINUTES_TO_CLOSE}m) — likely wrong contract.")
 
     # 4. Window open price for momentum.
-    # The window boundary is close_time − HORIZON_MINUTES. The open of
-    # that 15-min bar is the reference price for the momentum feature.
     window_start = close_time - timedelta(minutes=HORIZON_MINUTES)
     df15         = resample_to_15m(df)
     window_open: float | None = None
     if window_start in df15.index:
         window_open = float(df15.loc[window_start, "Open"])
     elif not df15.empty and df15.index[-1] < window_start:
-        # Window hasn't fully started yet; use first available 1-min open.
         mask = df.index >= window_start
         if mask.any():
             window_open = float(df.loc[mask, "Open"].iloc[0])
@@ -928,16 +1052,18 @@ def get_signal(
                seas_mult=info["seas_mult"], vol_bucket=info["bucket"],
                vol_scale=info["vol_scale"], momentum=info.get("momentum", 0.0))
 
-    # 6. Fresh quote
-    yes_bid, yes_ask = fetch_quote(ctx["ticker"])
-    print(f"  QUOTE (fresh): bid={yes_bid}  ask={yes_ask}  "
+    # 6. Fresh quote — live order book (snapshot only as fallback)
+    book = fetch_book_quote(ctx["ticker"])
+    yes_bid, yes_ask = book["yes_bid"], book["yes_ask"]
+    print(f"  QUOTE ({book['source']}): bid={yes_bid} x{book['bid_size']:.0f}  "
+          f"ask={yes_ask} x{book['ask_size']:.0f}  "
           f"(listing was bid={pre_bid} ask={pre_ask})")
-    ctx.update(yes_bid=yes_bid, yes_ask=yes_ask)
+    ctx.update(yes_bid=yes_bid, yes_ask=yes_ask, quote_source=book["source"])
     problem = quote_problem(yes_bid, yes_ask)
     if problem:
         return _pass(problem)
 
-    # 7. Edge
+    # 7. Edge (screen on the raw touch)
     raw_buy, net_buy, raw_sell, net_sell = compute_edges(prob_low, prob_high, yes_bid, yes_ask)
     print(f"  EDGE: raw_buy={raw_buy:+.4f}  net_buy={net_buy:+.4f}  "
           f"raw_sell={raw_sell:+.4f}  net_sell={net_sell:+.4f}")
@@ -947,25 +1073,32 @@ def get_signal(
     sell_qualifies = net_sell >= MIN_NET_EDGE_SELL
 
     if buy_qualifies and (not sell_qualifies or net_buy >= net_sell):
-        direction, net_edge, raw_edge, dir_key = "BUY YES", net_buy, raw_buy, "buy"
-        trade_price = min(yes_ask + 0.01, 0.99)
-        kelly_prob  = prob_low
-        min_edge    = MIN_NET_EDGE_BUY
+        direction, dir_key = "BUY YES", "buy"
+        kelly_prob = prob_low
+        min_edge   = MIN_NET_EDGE_BUY
     elif sell_qualifies:
         spread = yes_ask - yes_bid
         if yes_bid < SELL_MIN_BID:
             return _pass(f"SELL YES skipped: bid {yes_bid:.4f} below floor {SELL_MIN_BID}.")
         if spread > SELL_MAX_SPREAD:
             return _pass(f"SELL YES skipped: spread {spread:.4f} too wide.")
-        direction, net_edge, raw_edge, dir_key = "SELL YES", net_sell, raw_sell, "sell"
-        trade_price = trade_price = yes_bid
-        kelly_prob  = prob_high
-        min_edge    = MIN_NET_EDGE_SELL
+        direction, dir_key = "SELL YES", "sell"
+        kelly_prob = prob_high
+        min_edge   = MIN_NET_EDGE_SELL
     else:
         return _pass(f"No edge: buy {net_buy:+.2%} (need {MIN_NET_EDGE_BUY:.0%}), "
                      f"sell {net_sell:+.2%} (need {MIN_NET_EDGE_SELL:.0%}).")
 
-    # 8. Kelly sizing
+    # 8. Tick-aware limit price (rounds toward crossing, adds bounded slippage)
+    px = limit_price_for(dir_key, prob_low, prob_high, yes_bid, yes_ask, min_edge)
+    if px["limit"] is None:
+        return _pass(f"{direction}: edge {px['edge_at_touch']:+.2%} at whole-cent touch "
+                     f"{px['touch']:.2f} below min {min_edge:.0%}.")
+    trade_price = px["limit"]
+    raw_edge = (prob_low - px["touch"]) if dir_key == "buy" else (px["touch"] - prob_high)
+    net_edge = px["edge_at_touch"]
+
+    # 9. Kelly sizing at the LIMIT (worst-case) price
     n_contracts, dollar_allocation = kelly_contracts(
         kelly_prob, trade_price, portfolio_value, available_balance, dir_key
     )
@@ -974,23 +1107,23 @@ def get_signal(
 
     total_fee = kalshi_taker_fee(n_contracts, trade_price)
 
-    # 9. Execution guidance
+    # 10. Execution guidance: net edge at each cent past the touch
     edge_at_prices = {}
-    for offset in (0.00, 0.01, 0.02, 0.03):
+    for k in range(4):
         if dir_key == "buy":
-            test_ask = min(yes_ask + offset, 0.99)
-            edge_at_prices[f"ask+{int(round(offset * 100))}c"] = round(
-                compute_edges(prob_low, prob_high, yes_bid, test_ask)[1], 4)
+            p = round(px["touch"] + k * PRICE_TICK, 2)
+            edge_at_prices[f"touch+{k}c"] = round(net_edge_at(p, "buy", prob_low, prob_high), 4)
         else:
-            test_bid = max(yes_bid - 0.01 - offset, 0.01)
-            edge_at_prices[f"bid-1c-{int(round(offset * 100))}c"] = round(
-                compute_edges(prob_low, prob_high, test_bid, yes_ask)[3], 4)
+            p = round(px["touch"] - k * PRICE_TICK, 2)
+            edge_at_prices[f"touch-{k}c"] = round(net_edge_at(p, "sell", prob_low, prob_high), 4)
 
     return {
         **ctx,
         "decision":                direction,
         "direction_key":           dir_key,
         "trade_price":             trade_price,
+        "touch_price":             px["touch"],
+        "net_edge_at_limit":       px["edge_at_limit"],
         "raw_edge":                raw_edge,
         "net_edge":                net_edge,
         "n_contracts":             n_contracts,
