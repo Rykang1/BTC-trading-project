@@ -1,7 +1,7 @@
 """
 live_trading.py
 
-LIVE trading engine for KXBTC15M — trades real money via Kalshi API.
+LIVE trading engine for KXETH15M — trades real money via Kalshi API.
 
 ⚠️  THIS TRADES REAL MONEY. Verify paper trading is profitable before use.
 
@@ -15,7 +15,7 @@ Telegram commands (accepted only from TELEGRAM_CHAT_ID):
     /settle yes | /settle no   force-resolve a stuck position in the bot's books
     /recalc                    rebuild running metrics from the trades CSV
 
-Run under a supervisor for crash recovery — see deploy/kxbtc_trader.service.
+Run under a supervisor for crash recovery — see deploy/kxeth_trader.service.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ MIN_SHARD2_BALANCE           = 50.0
 
 # ── Telegram ──────────────────────────────────────────────────────────────────
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN_2", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 # ── Shared runtime state ──────────────────────────────────────────────────────
@@ -1120,7 +1120,7 @@ def _cycle_body(state: dict, dry_run: bool, ctx: CycleContext) -> str:
         f"📈 <b>Position opened [{mode}]</b>\n"
         f"Ticker: {signal['ticker']}\n"
         f"Direction: <b>{direction}</b>\n"
-        f"Strike: ${signal['strike']:,.2f}  |  BTC: ${signal['origin_price']:,.2f}\n"
+        f"Strike: ${signal['strike']:,.2f}  |  ETH: ${signal['origin_price']:,.2f}\n"
         f"Model P(YES): {signal['model_prob']:.1%}  "
         f"[{signal['prob_low']:.1%}, {signal['prob_high']:.1%}]  ({signal.get('vol_bucket', '-')})\n"
         f"Fill: {fill_count} contracts @ {fill_price:.4f}\n"
@@ -1140,7 +1140,7 @@ def run(state: dict, dry_run: bool = False) -> None:
 
     mode = "DRY RUN" if dry_run else "LIVE"
     log(f"{'=' * 65}")
-    log(f"LIVE TRADER STARTED [{mode}]  —  KXBTC15M")
+    log(f"LIVE TRADER STARTED [{mode}]  —  KXETH15M")
     log(f"Portfolio : ${state['portfolio_value']:,.2f}")
     log(f"Results   : {TRADES_CSV}")
     log(f"{'=' * 65}")
@@ -1203,7 +1203,7 @@ def _handle_sigterm(signum, frame):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="KXBTC15M live trader")
+    parser = argparse.ArgumentParser(description="KXETH15M live trader")
     parser.add_argument("--reset",   action="store_true",
                         help="Wipe state and re-sync balance from Kalshi.")
     parser.add_argument("--dry-run", action="store_true",

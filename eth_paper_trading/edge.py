@@ -89,7 +89,7 @@ CALIBRATION_FILE = PROJECT_ROOT / "calibration_params.json"
 
 # ── Trading constants ─────────────────────────────────────────────────────────
 
-KALSHI_SERIES              = "KXBTC15M"
+KALSHI_SERIES              = "KXETH15M"
 CONTRACT_VALUE             = 1.00
 HTTP_TIMEOUT               = 20
 KELLY_FRACTION             = 0.5
@@ -360,7 +360,7 @@ CACHE_MAX_AGE_SECONDS = 50
 
 def fetch_yfinance_1m(lookback_days: int = LOOKBACK_DAYS) -> pd.DataFrame:
     df = yf.download(
-        "BTC-USD",
+        "ETH-USD",
         period=f"{lookback_days}d",
         interval="1m",
         progress=False,
@@ -368,7 +368,7 @@ def fetch_yfinance_1m(lookback_days: int = LOOKBACK_DAYS) -> pd.DataFrame:
     )
 
     if df.empty:
-        raise RuntimeError("yfinance returned no BTC-USD data.")
+        raise RuntimeError("yfinance returned no ETH-USD data.")
 
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
@@ -418,7 +418,7 @@ def get_price_data() -> pd.DataFrame:
     return df
 
 
-COINBASE_TICKER_URL  = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+COINBASE_TICKER_URL  = "https://api.exchange.coinbase.com/products/ETH-USD/ticker"
 MAX_SPOT_AGE_SECONDS = 10
 
 
@@ -445,7 +445,7 @@ def fetch_spot_price() -> float | None:
         except Exception:
             pass
 
-        print(f"  SPOT: Coinbase BTC={price:.2f}  (bid={bid:.2f} ask={ask:.2f})")
+        print(f"  SPOT: Coinbase ETH={price:.2f}  (bid={bid:.2f} ask={ask:.2f})")
         return price
     except Exception as e:
         print(f"  SPOT: Coinbase fetch failed: {e}")
@@ -887,7 +887,7 @@ def get_signal(
     ctx.update(origin_price=origin_price, is_live_price=is_live_price,
                minutes_to_close=minutes_to_close)
 
-    print(f"  PRICE: BTC={origin_price:.2f}  live={is_live_price}  "
+    print(f"  PRICE: ETH={origin_price:.2f}  live={is_live_price}  "
           f"bar_time={last_bar.strftime('%H:%M UTC')}  age={age_seconds:.0f}s")
     print(f"  MARKET: ticker={ctx['ticker']}  strike={strike:.2f}  "
           f"T_close={minutes_to_close:.1f}m  T_settle={minutes_to_settle:.1f}m")
