@@ -708,14 +708,28 @@ def predict_prob_above(
 
 # ── Kalshi API ────────────────────────────────────────────────────────────────
 
+# edge.py — near the top, after KALSHI_KEY_PATH is defined
+
+_private_key_cache = None
+
+def _get_private_key():
+    global _private_key_cache
+    if _private_key_cache is None:
+        if KALSHI_KEY_PATH is None or not KALSHI_KEY_PATH.exists():
+            raise RuntimeError("KALSHI_PRIVATE_KEY_PATH not set or file missing")
+        _private_key_cache = serialization.load_pem_private_key(
+            KALSHI_KEY_PATH.read_bytes(), password=None
+        )
+    return _private_key_cache
+
+
 def _sign(method: str, path: str) -> dict:
     if not KALSHI_KEY_ID or KALSHI_KEY_PATH is None:
         raise RuntimeError("KALSHI_API_KEY_ID / KALSHI_PRIVATE_KEY_PATH not set — "
                            "authenticated Kalshi calls are unavailable.")
-    key_data    = KALSHI_KEY_PATH.read_bytes()
-    private_key = serialization.load_pem_private_key(key_data, password=None)
-    ts_ms       = str(int(time.time() * 1000))
-    message     = f"{ts_ms}{method.upper()}{path.split('?')[0]}".encode()
+    private_key = _get_private_key()          # ← cached, no re-read
+    ts_ms   = str(int(time.time() * 1000))
+    message = f"{ts_ms}{method.upper()}{path.split('?')[0]}".encode()
     sig = private_key.sign(
         message,
         padding.PSS(
@@ -729,6 +743,7 @@ def _sign(method: str, path: str) -> dict:
         "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sig).decode(),
         "KALSHI-ACCESS-TIMESTAMP": ts_ms,
     }
+
 
 
 def kalshi_get(endpoint: str, params: dict | None = None, auth: bool = False) -> dict:
