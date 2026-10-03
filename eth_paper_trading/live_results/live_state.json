@@ -1,0 +1,16 @@
+{
+  "portfolio_value": 72.49,
+  "available_balance": 72.49,
+  "trade_count": 113,
+  "win_count": 46,
+  "loss_count": 67,
+  "total_pnl": 63.452119999999965,
+  "next_trade_id": 114,
+  "metrics_acc": {
+    "n": 113,
+    "sum_pnl": 63.452119999999965,
+    "sum_pnl_sq": 3919.1744181704007,
+    "sum_brier": 26.409391929410322
+  },
+  "open_positions": []
+}
