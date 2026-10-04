@@ -1,16 +1,16 @@
 {
-  "portfolio_value": 72.49,
-  "available_balance": 72.49,
-  "trade_count": 29,
-  "win_count": 17,
-  "loss_count": 12,
-  "total_pnl": -24.490000000000006,
-  "next_trade_id": 30,
+  "portfolio_value": 0,
+  "available_balance": 0,
+  "trade_count": 0,
+  "win_count": 0,
+  "loss_count": 0,
+  "total_pnl": 0,
+  "next_trade_id": 1,
   "metrics_acc": {
-    "n": 29,
-    "sum_pnl": -24.490000000000006,
-    "sum_pnl_sq": 480.63370000000003,
-    "sum_brier": 6.735140125523876
+    "n": 0,
+    "sum_pnl": 0,
+    "sum_pnl_sq": 0,
+    "sum_brier": 0
   },
   "open_positions": []
 }
