@@ -123,7 +123,7 @@ TERMINAL_ORDER_STATUSES      = {"executed", "filled", "canceled", "cancelled", "
 # ── Telegram ──────────────────────────────────────────────────────────────────
 # Must NOT be the ETH bot's token (getUpdates long-polling conflicts).
 
-TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT", "")
+TELEGRAM_TOKEN   = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
 # ── Shared runtime state ──────────────────────────────────────────────────────
