@@ -1,8 +1,7 @@
 """
 edge.py
 
-Signal generator for the live trading system (15-minute horizon).
-Uses a Black-Scholes-adjacent binary option model.
+Signal generator for the live trading system (KXETH15M, 15-minute horizon).
 
 Imported by live_trading.py, calibration.py and refit_calibration.py.
 
@@ -11,41 +10,60 @@ Exposes:
     fetch_book_quote(ticker) -> dict          (live order book, snapshot fallback)
     limit_price_for(...) -> dict              (tick-aware limit pricing)
 
-Model:
+The model is chosen by calibration_params.json["params_version"] and is
+hot-reloaded, so rolling back to an older file switches the live path too.
+
+v3 (NEW, written by calibration.py v3)
+──────────────────────────────────────
+  Stage 1 — volatility, fitted on continuous realized variance:
+      r_t        1-minute Coinbase ETH-USD log return
+      s(h, we)   intraday vol factor per UTC hour × {weekday, weekend}
+      RV_L       mean of (r_t / s_t)^2 over the last L = 60 / 240 / 1440 min
+      log v̂      b0 + b1·log RV_60 + b2·log RV_240 + b3·log RV_1440   (HAR)
+      sigma_min  s(hour of window) × sqrt(v̂ · smear)      per-minute vol
+  Settlement-aware horizon:
+      Kalshi settles on the 60-second average of CF Benchmarks ETHUSD_RTI
+      over the final minute.  The variance left at time-to-close t is then
+      σ²·(t − 2/3 min), not σ²·(t + 1 min).  tau_eff = t + tau_offset_min,
+      where tau_offset_min is profiled from data (theory: −0.667).
+  Stage 2 — probability, fitted on Kalshi outcomes:
+      z     = (ln(S/K) − basis) / (sigma_min · sqrt(tau_eff))
+      mom   = ln(S/window_open) / (sigma_min · sqrt(t_elapsed))
+      P     = sigmoid(a[b]·z + c[b]·mom + d[b]),  b = vol bucket of
+              sigma_min·sqrt(15); bucket params are ridge-shrunk to global.
+      basis = median ln(Coinbase / RTI), estimated from settled markets.
+
+v1 / v2 / v2.1 (legacy, unchanged — kept so a rollback still trades)
+────────────────────────────────────────────────────────────────────
     sigma_raw  = 60/40 blend of close-to-close and Garman-Klass vol, each
                  blended over 4 / 16 / 48 fifteen-minute bars (50/30/20)
     sigma_seas = sigma_raw × HOURLY_VOL_MULT[hour_utc]
-    bucket     = vol regime of sigma_seas (edges from calibration params)
     sigma_eff  = sigma_seas × VOL_SCALE[bucket] × sqrt(remaining / 16)
-    d2         = ln(S/K) / sigma_eff
-    raw_prob   = Student-t(T_DOF) CDF(d2)
-    momentum   = (S - open_of_window) / (sigma_seas × sqrt(remaining/16))
-    P(YES)     = sigmoid(slope[b] × logit(raw_prob)
-                         + mom_coef[b] × momentum
-                         + intercept[b])
+    v1:   P = sigmoid(slope·logit(StudentT.cdf(d2)) + mom_c·mom + intercept)
+    v2:   P = sigmoid(mn_c·d2 + mom_c·mom + intercept)
+    v2.1: P = sigmoid(mn_c·d2 + mom_c·mom + ix_c·d2·mom + intercept)
 
-Quotes (CHANGED):
-    Quotes now come from the live order book (/markets/{ticker}/orderbook),
-    falling back to the /markets/{ticker} snapshot only if the book fetch fails.
-    The snapshot can lag the book, which caused IOC orders priced off it to
-    miss levels that were already gone.
+Price data (CHANGED):
+    1-minute bars now come from Coinbase ETH-USD candles — the same source
+    calibration.py trains on — with an incremental in-memory cache.
+    yfinance is only a fallback, and v3 refuses to trade on it by default
+    (V3_REQUIRE_COINBASE_BARS) because its prices are a different aggregate.
 
-Execution pricing (CHANGED):
-    The book quotes sub-cent prices but orders are submitted in whole cents.
+Quotes:
+    Live order book (/markets/{ticker}/orderbook), snapshot fallback.
+
+Execution pricing:
     limit_price_for() rounds in the direction that still crosses the touch
     (buys: ceil the ask, sells: floor the bid), then walks the limit up to
-    MAX_SLIPPAGE_DOLLARS further while net edge at that price stays at or
-    above the minimum. The limit is a cap — IOC fills at resting prices, so
-    a deeper limit only matters when the touch has moved.
+    MAX_SLIPPAGE_DOLLARS further while net edge stays ≥ the minimum.
 
 Edge logic:
     BUY YES  if prob_low  - ask_tick - fee ≥ MIN_NET_EDGE_BUY  (5%)
     SELL YES if bid_tick  - prob_high - fee ≥ MIN_NET_EDGE_SELL (8%)
 
 Sizing:
-    Fee-aware Kelly on the conservative band edge (prob_low for buys,
-    prob_high for sells), evaluated at the LIMIT price (worst case),
-    × KELLY_FRACTION, capped per direction.
+    Fee-aware Kelly on the conservative band edge, evaluated at the LIMIT
+    price, × KELLY_FRACTION, capped per direction.
 """
 
 from __future__ import annotations
@@ -90,6 +108,14 @@ KALSHI_BASE_URL = os.getenv(
 PROJECT_ROOT     = Path(__file__).resolve().parent
 CALIBRATION_FILE = PROJECT_ROOT / "calibration_params.json"
 
+# ── Price source (single source of truth for live AND calibration) ────────────
+
+COINBASE_PRODUCT     = "ETH-USD"
+COINBASE_API_BASE    = "https://api.exchange.coinbase.com"
+COINBASE_CANDLES_URL = f"{COINBASE_API_BASE}/products/{COINBASE_PRODUCT}/candles"
+COINBASE_TICKER_URL  = f"{COINBASE_API_BASE}/products/{COINBASE_PRODUCT}/ticker"
+COINBASE_MAX_CANDLES = 300          # Coinbase returns at most 300 candles/request
+
 # ── Trading constants ─────────────────────────────────────────────────────────
 
 KALSHI_SERIES              = "KXETH15M"
@@ -104,14 +130,13 @@ SELL_MIN_BID               = 0.08
 SELL_MAX_SPREAD            = 0.10
 SIGNAL_MAX_AGE_SECONDS     = 120
 
-# ── Execution pricing (NEW) ───────────────────────────────────────────────────
+# ── Execution pricing ─────────────────────────────────────────────────────────
 
-PRICE_TICK           = 0.01   # granularity of submitted order prices
-MAX_SLIPPAGE_DOLLARS = 0.03   # max distance past the touch the limit may go.
-                              # 0.0 = only ever hit the tick-rounded touch.
+PRICE_TICK           = 0.01
+MAX_SLIPPAGE_DOLLARS = 0.03
 ORDERBOOK_DEPTH      = 10
 
-# ── Model parameters ──────────────────────────────────────────────────────────
+# ── Model parameters (legacy v1/v2/v2.1) ──────────────────────────────────────
 
 T_DOF = 5
 
@@ -128,7 +153,7 @@ VOL_UNCERTAINTY_MULT = 1.0
 MAX_BAND_SIGMA_FRAC  = 0.5
 ATM_MIN_BAND_WIDTH   = 0.05
 
-SETTLEMENT_BUFFER_MINUTES = 1.0
+SETTLEMENT_BUFFER_MINUTES = 1.0          # legacy only — see v3 tau_offset_min
 HORIZON_MINUTES           = 15.0
 TOTAL_MINUTES             = HORIZON_MINUTES + SETTLEMENT_BUFFER_MINUTES  # 16.0
 
@@ -141,9 +166,35 @@ MAX_GAP_BARS  = 3
 
 MAX_FALLBACK_BAR_AGE_SECONDS = 90
 
+# ── v3 model constants ────────────────────────────────────────────────────────
+# Changing any of these changes the meaning of fitted v3 parameters; if you
+# change them, delete calibration_edges.json and refit.
+
+V3_SIGMA_DEFINITION      = "v3-har-rv1m-seasonal"
+V3_RV_WINDOWS_MIN        = (60, 240, 1440)   # 1h / 4h / 24h of 1-min returns
+V3_MIN_RV_COVERAGE       = 0.80              # ≥80% valid minutes per window
+V3_MAX_FFILL_MIN         = 5                 # no-trade minutes → zero return
+V3_RV_FLOOR              = 1e-10             # per-minute variance floor
+V3_VAR_CLAMP_RATIO       = 9.0               # forecast var within [1/9, 9]×RV_1440
+V3_FEATURE_CLIP          = 6.0
+V3_MIN_TAU_MIN           = 0.25
+V3_THEORY_TAU_OFFSET     = -2.0 / 3.0        # 60 s settlement average
+V3_ENTRY_MINUTES         = list(range(1, 14))  # minutes into window trained on
+V3_MAX_MINUTES_TO_CLOSE  = HORIZON_MINUTES - min(V3_ENTRY_MINUTES)   # 14.0
+V3_LOOKBACK_MARGIN_MIN   = 10
+V3_LIVE_MAX_BAR_LAG_SECONDS = 180
+V3_MAX_SPOT_BAR_DIVERGENCE  = 0.01           # |ln(spot / last bar close)|
+V3_REQUIRE_COINBASE_BARS    = True
+
+LIVE_LOOKBACK_MINUTES = max(V3_RV_WINDOWS_MIN) + 120   # 26 h of 1-min bars
+
+_MIN1 = pd.Timedelta(minutes=1)
+
 # ── Calibration parameters (hot-reloadable) ───────────────────────────────────
 
 VOL_BUCKET_LABELS = ["very_low", "low", "medium", "high", "very_high"]
+
+KNOWN_PARAMS_VERSIONS = ("v1", "v2", "v2.1", "v3")
 
 LEGACY_VOL_SCALE      = 0.8684
 _LEGACY_SCALED_EDGES  = [0.001267, 0.001608, 0.002021, 0.002736]
@@ -167,8 +218,58 @@ DEFAULT_CALIBRATION: dict = {
 }
 
 
+def _validate_v3_extras(params: dict) -> dict:
+    """Validate the v3-only keys; return normalised copies."""
+    windows = [int(x) for x in params.get("rv_windows_min", V3_RV_WINDOWS_MIN)]
+    if tuple(windows) != tuple(V3_RV_WINDOWS_MIN):
+        raise ValueError(f"rv_windows_min {windows} != code {V3_RV_WINDOWS_MIN}; "
+                         f"refit with the current calibration.py")
+    sdef = params.get("sigma_definition")
+    if sdef != V3_SIGMA_DEFINITION:
+        raise ValueError(f"sigma_definition {sdef!r} != {V3_SIGMA_DEFINITION!r}")
+
+    sv = params["seasonal_vol"]
+    seasonal = {}
+    for key in ("weekday", "weekend"):
+        vals = [float(x) for x in sv[key]]
+        if len(vals) != 24:
+            raise ValueError(f"seasonal_vol[{key}] must have 24 entries")
+        if any(not (0.2 <= v <= 5.0) for v in vals):
+            raise ValueError(f"seasonal_vol[{key}] entries out of [0.2, 5]: {vals}")
+        seasonal[key] = vals
+
+    har = [float(x) for x in params["har_coef"]]
+    if len(har) != 1 + len(windows) or not all(math.isfinite(x) for x in har):
+        raise ValueError(f"har_coef must be {1 + len(windows)} finite floats: {har}")
+    slopes = har[1:]
+    if any(not (-0.5 <= b <= 1.5) for b in slopes) or not (0.1 <= sum(slopes) <= 1.5):
+        raise ValueError(f"HAR slopes implausible (each in [-0.5,1.5], "
+                         f"sum in [0.1,1.5]): {slopes}")
+    smear = float(params["har_smear"])
+    if not (0.5 <= smear <= 3.0):
+        raise ValueError(f"har_smear out of [0.5, 3]: {smear}")
+
+    basis = float(params.get("basis_log", 0.0))
+    if abs(basis) > 0.002:
+        raise ValueError(f"basis_log {basis} implausible (> 20 bp)")
+    tau_off = float(params.get("tau_offset_min", V3_THEORY_TAU_OFFSET))
+    if not (-1.5 <= tau_off <= 1.5):
+        raise ValueError(f"tau_offset_min {tau_off} out of [-1.5, 1.5]")
+
+    return {
+        "rv_windows_min": windows, "sigma_definition": sdef,
+        "seasonal_vol": seasonal, "har_coef": har, "har_smear": smear,
+        "basis_log": basis, "tau_offset_min": tau_off,
+    }
+
+
 def validate_calibration(params: dict) -> dict:
     """Return a normalized copy of params, or raise ValueError if unusable."""
+    pver = params.get("params_version", "v1")
+    if pver not in KNOWN_PARAMS_VERSIONS:
+        raise ValueError(f"unknown params_version {pver!r}; "
+                         f"known: {KNOWN_PARAMS_VERSIONS}")
+
     edges = [float(x) for x in params["bucket_edges_raw"]]
     if len(edges) != len(VOL_BUCKET_LABELS) - 1:
         raise ValueError(f"need {len(VOL_BUCKET_LABELS) - 1} bucket edges, got {len(edges)}")
@@ -181,25 +282,94 @@ def validate_calibration(params: dict) -> dict:
 
     raw_platt = params["platt_by_vol"]
     platt: dict[str, list[float]] = {}
+
     for b in VOL_BUCKET_LABELS:
         entry = [float(x) for x in raw_platt[b]]
-        if len(entry) == 2:
-            entry = [entry[0], 0.0, entry[1]]
-        if len(entry) != 3:
-            raise ValueError(f"platt_by_vol[{b}] must have 2 or 3 elements, got {entry}")
-        slope, mom_coef, intercept = entry
-        if not (0.0 <= slope <= 10.0):
-            raise ValueError(f"Platt slope out of range [0.1, 5] for {b}: {slope}")
-        if abs(intercept) > 2.0:
-            raise ValueError(f"Platt intercept out of range [-2, 2] for {b}: {intercept}")
-        if abs(mom_coef) > 5.0:
-            raise ValueError(f"Platt mom_coef out of range [-5, 5] for {b}: {mom_coef}")
-        platt[b] = [slope, mom_coef, intercept]
 
+        if pver == "v3":
+            # v3: [z_coef, mom_coef, intercept]
+            if len(entry) != 3:
+                raise ValueError(f"platt_by_vol[{b}] must have 3 elements for v3, got {entry}")
+            z_coef, mom_coef, intercept = entry
+            if not (0.0 < z_coef <= 10.0):
+                raise ValueError(f"platt_by_vol[{b}] z_coef {z_coef} out of (0, 10]")
+            if abs(mom_coef) > 5.0:
+                raise ValueError(f"platt_by_vol[{b}] mom_coef {mom_coef} out of [-5, 5]")
+            if abs(intercept) > 2.0:
+                raise ValueError(f"platt_by_vol[{b}] intercept {intercept} out of [-2, 2]")
+            platt[b] = entry
+
+        elif pver in ("v2", "v2.1"):
+            # v2:   [moneyness_coef, mom_coef, intercept]          → 3 elements
+            # v2.1: [moneyness_coef, mom_coef, ix_coef, intercept] → 4 elements
+            expected = 4 if pver == "v2.1" else 3
+            if len(entry) == expected - 1:
+                entry = entry[:2] + [0.0] + entry[2:]
+            if len(entry) != expected:
+                raise ValueError(
+                    f"platt_by_vol[{b}] must have {expected} elements "
+                    f"for params_version={pver!r}, got {entry}"
+                )
+            moneyness_coef = entry[0]
+            mom_coef       = entry[1]
+            ix_coef        = entry[2] if pver == "v2.1" else 0.0
+            intercept      = entry[-1]
+            if not (0.0 <= moneyness_coef <= 10.0):
+                raise ValueError(
+                    f"platt_by_vol[{b}] moneyness_coef {moneyness_coef} "
+                    f"out of range [0, 10]"
+                )
+            if abs(mom_coef) > 10.0:
+                raise ValueError(
+                    f"platt_by_vol[{b}] mom_coef {mom_coef} out of range [-10, 10]"
+                )
+            if abs(ix_coef) > 5.0:
+                raise ValueError(
+                    f"platt_by_vol[{b}] ix_coef {ix_coef} out of range [-5, 5]"
+                )
+            if abs(intercept) > 5.0:
+                raise ValueError(
+                    f"platt_by_vol[{b}] intercept {intercept} out of range [-5, 5]"
+                )
+            platt[b] = entry[:expected]
+
+        else:
+            # v1: [slope, mom_coef, intercept] or legacy [slope, intercept]
+            if len(entry) == 2:
+                entry = [entry[0], 0.0, entry[1]]
+            if len(entry) != 3:
+                raise ValueError(
+                    f"platt_by_vol[{b}] must have 2 or 3 elements "
+                    f"for params_version={pver!r}, got {entry}"
+                )
+            slope, mom_coef, intercept = entry
+            if not (0.0 <= slope <= 10.0):
+                raise ValueError(f"Platt slope out of range [0, 10] for {b}: {slope}")
+            if abs(intercept) > 2.0:
+                raise ValueError(f"Platt intercept out of range [-2, 2] for {b}: {intercept}")
+            if abs(mom_coef) > 5.0:
+                raise ValueError(f"Platt mom_coef out of range [-5, 5] for {b}: {mom_coef}")
+            platt[b] = entry
+
+    # ── global fallback entry ─────────────────────────────────────────────
     raw_glob = params.get("platt_global", DEFAULT_CALIBRATION["platt_global"])
     glob = [float(x) for x in raw_glob]
-    if len(glob) == 2:
-        glob = [glob[0], 0.0, glob[1]]
+    if pver == "v3":
+        if len(glob) != 3:
+            raise ValueError(f"platt_global must have 3 elements for v3, got {glob}")
+    elif pver == "v2.1":
+        if len(glob) == 3:
+            glob = glob[:2] + [0.0] + glob[2:]
+        if len(glob) != 4:
+            raise ValueError(f"platt_global must have 4 elements for v2.1, got {glob}")
+    elif pver == "v2":
+        if len(glob) != 3:
+            raise ValueError(f"platt_global must have 3 elements for v2, got {glob}")
+    else:
+        if len(glob) == 2:
+            glob = [glob[0], 0.0, glob[1]]
+        if len(glob) != 3:
+            raise ValueError(f"platt_global must have 2 or 3 elements for v1, got {glob}")
 
     raw_mult = params.get("hourly_vol_mult", _NEUTRAL_HOURLY_MULT)
     hourly_mult = [float(x) for x in raw_mult]
@@ -221,6 +391,8 @@ def validate_calibration(params: dict) -> dict:
         hourly_vol_mult=hourly_mult,
         t_dof=t_dof,
     )
+    if pver == "v3":
+        out.update(_validate_v3_extras(params))
     out.setdefault("version", "unversioned")
     return out
 
@@ -251,7 +423,8 @@ def load_calibration(force: bool = False) -> dict:
         return _calibration
 
     _calibration = params
-    print(f"  CALIBRATION: loaded '{params['version']}' from {CALIBRATION_FILE.name}")
+    print(f"  CALIBRATION: loaded '{params['version']}' "
+          f"({params.get('params_version', 'v1')}) from {CALIBRATION_FILE.name}")
     return _calibration
 
 
@@ -289,7 +462,11 @@ def calibrate_prob(
     momentum: float = 0.0,
     params: dict | None = None,
 ) -> float:
-    p = params or _calibration
+    """
+    v1 Platt calibration path.  For v2/v2.1, use bs_binary_prob_15m directly;
+    for v3, use predict_prob_above_v3.
+    """
+    p     = params or _calibration
     entry = p["platt_by_vol"].get(bucket, p["platt_global"])
     slope, mom_coef, intercept = entry[0], entry[1], entry[2]
     lo  = float(logit(np.clip(raw_prob, 1e-6, 1.0 - 1e-6)))
@@ -346,8 +523,61 @@ def kelly_contracts(
 
 # ── Price data ────────────────────────────────────────────────────────────────
 
-_price_cache: dict = {"df": None, "fetched_at": None}
+_price_cache: dict = {"df": None, "fetched_at": None, "source": None}
 CACHE_MAX_AGE_SECONDS = 50
+
+
+def _parse_coinbase_candles(rows: list) -> pd.DataFrame:
+    cols = ["Open", "High", "Low", "Close", "Volume"]
+    if not rows:
+        return pd.DataFrame(columns=cols, index=pd.DatetimeIndex([], tz="UTC"), dtype=float)
+    # Coinbase candle layout: [time, low, high, open, close, volume]
+    df = pd.DataFrame(rows, columns=["time", "Low", "High", "Open", "Close", "Volume"])
+    df["time"] = pd.to_datetime(df["time"], unit="s", utc=True)
+    df = df.drop_duplicates("time").set_index("time").sort_index()
+    return df[cols].astype(float)
+
+
+def fetch_coinbase_1m(start, end, pause: float = 0.12) -> pd.DataFrame:
+    """
+    1-minute Coinbase ETH-USD candles with start time in [start, end).
+    Shared by the live path and calibration.py so both see identical bars.
+    Raises if any chunk cannot be fetched (no silent holes).
+    """
+    start = pd.Timestamp(start)
+    end   = pd.Timestamp(end)
+    rows: list = []
+    cur  = start
+    step = pd.Timedelta(minutes=COINBASE_MAX_CANDLES - 1)
+    while cur < end:
+        nxt = min(cur + step, end)
+        for attempt in range(5):
+            try:
+                r = requests.get(
+                    COINBASE_CANDLES_URL,
+                    params={"granularity": 60,
+                            "start": cur.isoformat(),
+                            "end":   nxt.isoformat()},
+                    timeout=HTTP_TIMEOUT,
+                )
+                if r.status_code == 429:
+                    time.sleep(1.0 + attempt)
+                    continue
+                r.raise_for_status()
+                rows.extend(r.json())
+                break
+            except requests.RequestException:
+                if attempt == 4:
+                    raise
+                time.sleep(1.0 + attempt)
+        else:
+            raise RuntimeError(f"Coinbase candles rate-limited 5× for {cur} → {nxt}")
+        cur = nxt
+        if cur < end:
+            time.sleep(pause)
+
+    df = _parse_coinbase_candles(rows)
+    return df[(df.index >= start) & (df.index < end)]
 
 
 def fetch_yfinance_1m(lookback_days: int = LOOKBACK_DAYS) -> pd.DataFrame:
@@ -384,6 +614,33 @@ def fetch_yfinance_1m(lookback_days: int = LOOKBACK_DAYS) -> pd.DataFrame:
     return df
 
 
+def _fetch_live_coinbase(now_utc: pd.Timestamp) -> pd.DataFrame:
+    """Completed 1-minute bars for the last LIVE_LOOKBACK_MINUTES, incremental."""
+    end        = now_utc.floor("min")                     # exclusive
+    full_start = end - pd.Timedelta(minutes=LIVE_LOOKBACK_MINUTES)
+    cached     = _price_cache["df"] if _price_cache.get("source") == "coinbase" else None
+
+    if (cached is not None and len(cached)
+            and end - cached.index[-1] < pd.Timedelta(minutes=120)
+            and cached.index[0] <= full_start + pd.Timedelta(minutes=30)):
+        # refetch the last 10 minutes too: Coinbase can revise just-closed bars
+        new = fetch_coinbase_1m(cached.index[-1] - pd.Timedelta(minutes=10), end)
+        df  = pd.concat([cached, new])
+        df  = df[~df.index.duplicated(keep="last")].sort_index()
+        mode = "incremental"
+    else:
+        df   = fetch_coinbase_1m(full_start, end)
+        mode = "full"
+
+    df = df[(df.index >= full_start) & (df.index < end)]
+    df = df[df["Close"].notna() & (df["Close"] > 0)]
+    if df.empty:
+        raise RuntimeError("Coinbase returned no valid ETH-USD bars.")
+    print(f"  COINBASE BARS ({mode}): {len(df)} bars  "
+          f"latest={df.index[-1].strftime('%Y-%m-%d %H:%M UTC')}")
+    return df
+
+
 def get_price_data() -> pd.DataFrame:
     now_utc = pd.Timestamp.now(tz="UTC")
 
@@ -392,25 +649,35 @@ def get_price_data() -> pd.DataFrame:
         and _price_cache["fetched_at"] is not None
         and (now_utc - _price_cache["fetched_at"]).total_seconds() < CACHE_MAX_AGE_SECONDS
     ):
-        print(f"  YFINANCE: using cached data  "
+        print(f"  BARS: using cached {_price_cache['source']} data  "
               f"(age={(now_utc - _price_cache['fetched_at']).total_seconds():.0f}s)")
         return _price_cache["df"]
 
-    df = fetch_yfinance_1m()
+    source = "coinbase"
+    try:
+        df = _fetch_live_coinbase(now_utc)
+    except Exception as e:
+        print(f"  BARS: Coinbase candles failed ({e}) — falling back to yfinance")
+        df     = fetch_yfinance_1m()
+        source = "yfinance"
 
     age_minutes = (now_utc - df.index[-1]).total_seconds() / 60
     if age_minutes > 5:
         raise RuntimeError(
-            f"yfinance returned stale data: most recent bar is "
+            f"{source} returned stale data: most recent bar is "
             f"{age_minutes:.1f} min old (bar timestamp: {df.index[-1]})."
         )
 
     _price_cache["df"]         = df
     _price_cache["fetched_at"] = now_utc
+    _price_cache["source"]     = source
     return df
 
 
-COINBASE_TICKER_URL  = "https://api.exchange.coinbase.com/products/ETH-USD/ticker"
+def get_price_source() -> str | None:
+    return _price_cache.get("source")
+
+
 MAX_SPOT_AGE_SECONDS = 10
 
 
@@ -454,11 +721,11 @@ def get_origin_price(df: pd.DataFrame) -> tuple[float, bool]:
 
     if age > MAX_FALLBACK_BAR_AGE_SECONDS:
         raise RuntimeError(
-            f"Coinbase unavailable and last yfinance bar is {age:.0f}s old "
+            f"Coinbase unavailable and last bar is {age:.0f}s old "
             f"(limit={MAX_FALLBACK_BAR_AGE_SECONDS}s) — refusing to trade on stale price."
         )
 
-    print(f"  SPOT: WARNING — Coinbase down, using stale bar close "
+    print(f"  SPOT: WARNING — Coinbase ticker down, using bar close "
           f"{bar_price:.2f}  (bar age={age:.0f}s)")
     return bar_price, False
 
@@ -503,7 +770,7 @@ def extract_strike(market: dict) -> float:
     return 0.0
 
 
-# ── Volatility estimation ─────────────────────────────────────────────────────
+# ── Volatility estimation (legacy v1/v2/v2.1) ─────────────────────────────────
 
 def resample_to_15m(df: pd.DataFrame) -> pd.DataFrame:
     return df.resample("15min").agg({
@@ -579,7 +846,8 @@ def estimate_vol_15m(df: pd.DataFrame, now_utc: datetime | None = None) -> dict:
     validate_resampled_bars(df15)
 
     vol = compute_vol_components(
-        df15["Open"].values, df15["High"].values, df15["Low"].values, df15["Close"].values
+        df15["Open"].values, df15["High"].values,
+        df15["Low"].values,  df15["Close"].values,
     )
 
     hour_utc   = (now_utc or datetime.now(timezone.utc)).hour
@@ -607,7 +875,7 @@ def estimate_vol_15m(df: pd.DataFrame, now_utc: datetime | None = None) -> dict:
     }
 
 
-# ── Binary option pricing ─────────────────────────────────────────────────────
+# ── Binary option pricing (legacy v1/v2/v2.1) ─────────────────────────────────
 
 def bs_binary_prob_15m(
     S: float,
@@ -617,23 +885,51 @@ def bs_binary_prob_15m(
     momentum: float = 0.0,
     params: dict | None = None,
 ) -> tuple[float, float]:
-    p     = params or _calibration          # ← was: params["..."] with no fallback
-    entry = p["platt_by_vol"][bucket]
-    mn_c, mom_c, intercept = entry[0], entry[1], entry[2]
+    """
+    Compute P(YES) and d2 for a LEGACY calibration version.
 
-    d2 = math.log(S / K) / max(sigma_eff, 1e-8)   # ← was: never computed
+    v2.1: p = expit(mn_c*d2 + mom_c*mom + ix_c*d2*mom + intercept)
+    v2:   p = expit(mn_c*d2 + mom_c*mom + intercept)
+    v1:   p = expit(slope*logit(StudentT.cdf(d2)) + mom_c*mom + intercept)
 
-    if p.get("params_version") == "v2":
-        d2_c    = float(np.clip(d2, -5.0, 5.0))
+    v3 has different inputs (1-minute bars) — use predict_prob_above_v3.
+    """
+    p     = params or _calibration
+    pver  = p.get("params_version", "v1")
+    if pver == "v3":
+        raise ValueError("bs_binary_prob_15m does not handle v3 params; "
+                         "use predict_prob_above_v3")
+    entry = p["platt_by_vol"].get(bucket, p.get("platt_global", p["platt_by_vol"]["medium"]))
+
+    d2 = math.log(S / K) / max(sigma_eff, 1e-8)
+
+    if pver == "v2.1":
+        mn_c, mom_c, ix_c, intercept = (
+            entry[0], entry[1], entry[2], entry[3])
+        d2_c    = float(np.clip(d2,       -5.0, 5.0))
+        mom_val = float(np.clip(momentum, -5.0, 5.0))
+        prob    = float(expit(
+            mn_c * d2_c
+            + mom_c * mom_val
+            + ix_c  * d2_c * mom_val
+            + intercept
+        ))
+
+    elif pver == "v2":
+        mn_c, mom_c, intercept = entry[0], entry[1], entry[2]
+        d2_c    = float(np.clip(d2,       -5.0, 5.0))
         mom_val = float(np.clip(momentum, -5.0, 5.0))
         prob    = float(expit(mn_c * d2_c + mom_c * mom_val + intercept))
+
     else:
+        slope, mom_coef, intercept = entry[0], entry[1], entry[2]
         t_dof    = float(p.get("t_dof", 5.0))
         raw_p    = student_t.cdf(d2, df=t_dof)
         logit_rp = logit(np.clip(raw_p, 1e-6, 1.0 - 1e-6))
-        prob     = float(expit(mn_c * logit_rp + mom_c * momentum + intercept))
+        prob     = float(expit(slope * logit_rp + mom_coef * momentum + intercept))
 
-    return float(np.clip(prob, 1e-6, 1.0 - 1e-6)), d2   # ← was: no return
+    return float(np.clip(prob, 1e-6, 1.0 - 1e-6)), d2
+
 
 def compute_prob_band(
     S: float,
@@ -664,8 +960,10 @@ def compute_prob_band(
     delta_sigma = min(VOL_UNCERTAINTY_MULT * sigma_unc * time_scale,
                       MAX_BAND_SIGMA_FRAC * sigma_eff)
 
-    p_lo, _ = bs_binary_prob_15m(S, K, sigma_eff - delta_sigma, bucket, momentum=momentum, params=params)
-    p_hi, _ = bs_binary_prob_15m(S, K, sigma_eff + delta_sigma, bucket, momentum=momentum, params=params)
+    p_lo, _ = bs_binary_prob_15m(S, K, sigma_eff - delta_sigma, bucket,
+                                  momentum=momentum, params=params)
+    p_hi, _ = bs_binary_prob_15m(S, K, sigma_eff + delta_sigma, bucket,
+                                  momentum=momentum, params=params)
     raw_low, raw_high = min(p_lo, p_hi), max(p_lo, p_hi)
 
     half_min  = ATM_MIN_BAND_WIDTH * math.exp(-0.5 * d2 ** 2) / 2.0
@@ -674,7 +972,8 @@ def compute_prob_band(
 
     return {
         "prob": prob, "prob_low": prob_low, "prob_high": prob_high, "d2": d2,
-        "sigma_eff": sigma_eff, "delta_sigma": delta_sigma, "time_scale": time_scale,
+        "sigma_eff": sigma_eff, "delta_sigma": delta_sigma,
+        "time_scale": time_scale,
         "raw_low": raw_low, "raw_high": raw_high, "momentum": momentum,
     }
 
@@ -696,7 +995,8 @@ def predict_prob_above(
     )
 
     if not math.isnan(band["prob"]):
-        print(f"  MODEL: time_scale={band['time_scale']:.3f}  sigma_eff={band['sigma_eff']:.5f}  "
+        print(f"  MODEL: time_scale={band['time_scale']:.3f}  "
+              f"sigma_eff={band['sigma_eff']:.5f}  "
               f"d2={band['d2']:.4f}  delta={band['delta_sigma']:.5f}  "
               f"momentum={band['momentum']:.4f}")
         print(f"  MODEL: prob={band['prob']:.4f}  "
@@ -706,11 +1006,328 @@ def predict_prob_above(
     return band["prob"], band["prob_low"], band["prob_high"], {**vol, **band}
 
 
+# ── v3 model: seasonal HAR realized vol + settlement-aware logistic ──────────
+# Everything below is shared verbatim by calibration.py (vectorised over all
+# samples) and the live path (one decision point), so training and live
+# features are produced by the same code.
+
+def _to_utc_ts(ts) -> pd.Timestamp:
+    t = pd.Timestamp(ts)
+    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+
+
+def v3_cell_of(ts):
+    """Seasonal cell = hour_utc*2 + is_weekend (Sat/Sun UTC).  0..47."""
+    if isinstance(ts, pd.DatetimeIndex):
+        return ts.hour.to_numpy() * 2 + (ts.dayofweek.to_numpy() >= 5).astype(int)
+    t = _to_utc_ts(ts)
+    return int(t.hour * 2 + (1 if t.dayofweek >= 5 else 0))
+
+
+def v3_seasonal_table48(params: dict) -> np.ndarray:
+    sv  = params["seasonal_vol"]
+    out = np.empty(48)
+    out[0::2] = np.asarray(sv["weekday"], dtype=float)
+    out[1::2] = np.asarray(sv["weekend"], dtype=float)
+    return out
+
+
+def v3_bucket_index(sigma15, edges) -> np.ndarray:
+    """Same rule as assign_vol_bucket: bucket i is the first with sigma < edge[i]."""
+    return np.searchsorted(np.asarray(edges, dtype=float),
+                           np.asarray(sigma15, dtype=float), side="right")
+
+
+class V3Bars:
+    """
+    Minute-grid view of 1-minute OHLC bars.
+
+    Grid index i ↔ bar starting at grid[i].  r[i] = ln(C[i] / C[i-1]) is the
+    return over bar i.  A *decision index* t means bars [0, t) are complete:
+    the decision time is grid[0] + t minutes and spot ≈ C[t-1].
+    Missing minutes (Coinbase omits no-trade candles) are forward-filled for
+    up to V3_MAX_FFILL_MIN minutes (zero return); longer gaps stay invalid.
+    """
+
+    def __init__(self, bars: pd.DataFrame, start=None, end=None):
+        b   = bars[["Open", "High", "Low", "Close"]].copy()
+        idx = pd.DatetimeIndex(b.index)
+        idx = idx.tz_localize("UTC") if idx.tz is None else idx.tz_convert("UTC")
+        b.index = idx.floor("min")
+        b = b[~b.index.duplicated(keep="last")].sort_index()
+
+        if start is None:
+            if b.empty:
+                raise ValueError("V3Bars: no bars")
+            start = b.index[0]
+        if end is None:
+            end = b.index[-1] + _MIN1
+        start = _to_utc_ts(start).floor("min")
+        end   = _to_utc_ts(end).floor("min")
+        if end <= start:
+            raise ValueError(f"V3Bars: empty grid {start} → {end}")
+
+        grid = pd.date_range(start, end - _MIN1, freq="1min")
+        g    = b.reindex(grid)
+
+        self.grid  = grid
+        self.start = start
+        self.n     = len(grid)
+        self.open_raw  = g["Open"].to_numpy(dtype=float)
+        self.high_raw  = g["High"].to_numpy(dtype=float)
+        self.low_raw   = g["Low"].to_numpy(dtype=float)
+        self.close_raw = g["Close"].to_numpy(dtype=float)
+        self.close_ff  = g["Close"].ffill(limit=V3_MAX_FFILL_MIN).to_numpy(dtype=float)
+
+        r = np.full(self.n, np.nan)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r[1:] = np.log(self.close_ff[1:] / self.close_ff[:-1])
+        self.r     = r
+        self.valid = np.isfinite(r)
+        self.cell  = v3_cell_of(grid)
+        self.cnt   = np.concatenate([[0], np.cumsum(self.valid)])
+
+    def index_of(self, ts) -> int:
+        """Exact grid index of a minute-aligned timestamp (may be out of range)."""
+        k = (_to_utc_ts(ts) - self.start) / _MIN1
+        if abs(k - round(k)) > 1e-9:
+            raise ValueError(f"{ts} is not minute-aligned with the grid")
+        return int(round(k))
+
+    def prefix(self, params: dict) -> np.ndarray:
+        """Prefix sums of deseasonalised squared returns: P[k] = Σ_{i<k} (r_i/s_i)²."""
+        s  = v3_seasonal_table48(params)[self.cell]
+        sq = np.where(self.valid, (np.nan_to_num(self.r) / s) ** 2, 0.0)
+        return np.concatenate([[0.0], np.cumsum(sq)])
+
+    def window_rv(self, P: np.ndarray, t_idx, L: int, min_count: int):
+        """Mean deseasonalised squared return over bars [t-L, t)."""
+        t  = np.asarray(t_idx, dtype=int)
+        a  = t - L
+        ok = (a >= 0) & (t <= self.n)
+        ac = np.clip(a, 0, self.n)
+        tc = np.clip(t, 0, self.n)
+        cnt = self.cnt[tc] - self.cnt[ac]
+        ok &= cnt >= min_count
+        rv = (P[tc] - P[ac]) / np.maximum(cnt, 1)
+        return np.where(ok, rv, np.nan), ok
+
+    def rv_ok(self, t_idx, windows=V3_RV_WINDOWS_MIN) -> np.ndarray:
+        """Coverage check only (independent of fitted parameters)."""
+        t  = np.asarray(t_idx, dtype=int)
+        ok = (t >= 0) & (t <= self.n)
+        tc = np.clip(t, 0, self.n)
+        for L in windows:
+            a  = t - L
+            ac = np.clip(a, 0, self.n)
+            ok &= (a >= 0) & ((self.cnt[tc] - self.cnt[ac])
+                              >= math.ceil(V3_MIN_RV_COVERAGE * L))
+        return ok
+
+    def vol_state(self, t_idx, fc_cell, params: dict,
+                  P: np.ndarray | None = None) -> dict:
+        """HAR forecast of per-minute vol for decisions at t_idx."""
+        if P is None:
+            P = self.prefix(params)
+        windows = tuple(int(x) for x in params.get("rv_windows_min", V3_RV_WINDOWS_MIN))
+        t  = np.asarray(t_idx, dtype=int)
+        ok = np.ones(len(t), dtype=bool)
+        rvs = []
+        for L in windows:
+            rv, okL = self.window_rv(P, t, L, math.ceil(V3_MIN_RV_COVERAGE * L))
+            rvs.append(rv)
+            ok &= okL
+        RV = np.column_stack(rvs)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            X    = np.log(np.maximum(RV, V3_RV_FLOOR))
+            b    = np.asarray(params["har_coef"], dtype=float)
+            var  = np.exp(b[0] + X @ b[1:]) * float(params["har_smear"])
+            long = RV[:, -1]
+            var  = np.clip(var, long / V3_VAR_CLAMP_RATIO, long * V3_VAR_CLAMP_RATIO)
+        s_fc = v3_seasonal_table48(params)[np.asarray(fc_cell, dtype=int)]
+        sigma_min = s_fc * np.sqrt(var)
+        comps     = s_fc[:, None] * np.sqrt(RV)
+        return {
+            "ok":         ok,
+            "sigma_min":  np.where(ok, sigma_min, np.nan),
+            "var_deseas": var,
+            "seas_mult":  s_fc,
+            "comp_sigma_min": comps,       # per-window seasonalised vols
+        }
+
+
+def v3_inputs(log_m, log_mom, t_close, t_elapsed, sigma_min,
+              basis_log: float, tau_offset_min: float,
+              sigma_mult: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+    """Return (z, mom).  mom = 0 where window_open is unknown or < 1 min elapsed."""
+    log_m     = np.asarray(log_m,     dtype=float)
+    log_mom   = np.asarray(log_mom,   dtype=float)
+    t_close   = np.asarray(t_close,   dtype=float)
+    t_elapsed = np.asarray(t_elapsed, dtype=float)
+    sig = np.asarray(sigma_min, dtype=float) * sigma_mult
+    tau = np.maximum(t_close + tau_offset_min, V3_MIN_TAU_MIN)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z       = (log_m - basis_log) / (sig * np.sqrt(tau))
+        mom_raw = log_mom / (sig * np.sqrt(np.maximum(t_elapsed, 1.0)))
+    z = np.clip(z, -V3_FEATURE_CLIP, V3_FEATURE_CLIP)
+    has_mom = np.isfinite(mom_raw) & (t_elapsed >= 1.0)
+    mom = np.where(has_mom, np.clip(np.nan_to_num(mom_raw),
+                                    -V3_FEATURE_CLIP, V3_FEATURE_CLIP), 0.0)
+    return z, mom
+
+
+def v3_coef_matrix(params: dict) -> np.ndarray:
+    return np.array([params["platt_by_vol"][b] for b in VOL_BUCKET_LABELS], dtype=float)
+
+
+def v3_probability(log_m, log_mom, t_close, t_elapsed, sigma_min, bucket_idx,
+                   params: dict, sigma_mult: float = 1.0):
+    """Return (p, z, mom) arrays."""
+    z, mom = v3_inputs(
+        log_m, log_mom, t_close, t_elapsed, sigma_min,
+        float(params.get("basis_log", 0.0)),
+        float(params.get("tau_offset_min", V3_THEORY_TAU_OFFSET)),
+        sigma_mult,
+    )
+    c   = v3_coef_matrix(params)[np.asarray(bucket_idx, dtype=int)]
+    eta = c[:, 0] * z + c[:, 1] * mom + c[:, 2]
+    return np.clip(expit(eta), 1e-6, 1.0 - 1e-6), z, mom
+
+
+def v3_model_from_bars(
+    df: pd.DataFrame,
+    T,
+    window_start,
+    spot: float,
+    strike: float,
+    t_close: float,
+    t_elapsed: float,
+    params: dict,
+) -> dict:
+    """
+    Full v3 evaluation for one decision point.  Uses only bars with start
+    time < T.  calibration.consistency_check_v3 calls this exact function on
+    historical rows and compares against the vectorised training features.
+    """
+    T  = _to_utc_ts(T)
+    W  = _to_utc_ts(window_start)
+    lookback = max(V3_RV_WINDOWS_MIN) + V3_LOOKBACK_MARGIN_MIN
+    start    = T - pd.Timedelta(minutes=lookback)
+    sub = df[(df.index >= start) & (df.index < T)]
+    if sub.empty:
+        raise RuntimeError("v3: no 1-minute bars in lookback")
+    vb  = V3Bars(sub, start=start, end=T)
+
+    t_idx   = np.array([vb.n])
+    fc_cell = np.array([v3_cell_of(W)])
+    st = vb.vol_state(t_idx, fc_cell, params)
+    if not bool(st["ok"][0]):
+        raise RuntimeError("v3: insufficient 1-minute bar coverage for RV windows")
+
+    sigma_min = float(st["sigma_min"][0])
+    sigma15   = sigma_min * math.sqrt(HORIZON_MINUTES)
+    b_idx     = v3_bucket_index(np.array([sigma15]), params["bucket_edges_raw"])
+
+    window_open = None
+    if start <= W < T:
+        o = vb.open_raw[vb.index_of(W)]
+        if np.isfinite(o) and o > 0:
+            window_open = float(o)
+
+    log_m   = math.log(spot / strike)
+    log_mom = math.log(spot / window_open) if window_open else float("nan")
+    args = (np.array([log_m]), np.array([log_mom]),
+            np.array([float(t_close)]), np.array([float(t_elapsed)]),
+            np.array([sigma_min]), b_idx, params)
+
+    p, z, mom = v3_probability(*args)
+    prob = float(p[0])
+
+    comps15     = np.append(st["comp_sigma_min"][0], sigma_min) * math.sqrt(HORIZON_MINUTES)
+    sigma_unc15 = float((comps15.max() - comps15.min()) / 2.0)
+    delta15     = min(VOL_UNCERTAINTY_MULT * sigma_unc15, MAX_BAND_SIGMA_FRAC * sigma15)
+    rel         = delta15 / sigma15 if sigma15 > 0 else 0.0
+    p_a = float(v3_probability(*args, sigma_mult=1.0 - rel)[0][0])
+    p_b = float(v3_probability(*args, sigma_mult=1.0 + rel)[0][0])
+    raw_low, raw_high = min(p_a, p_b), max(p_a, p_b)
+
+    zf        = float(z[0])
+    half_min  = ATM_MIN_BAND_WIDTH * math.exp(-0.5 * zf ** 2) / 2.0
+    prob_low  = float(np.clip(min(raw_low,  prob - half_min), 0.0, 1.0))
+    prob_high = float(np.clip(max(raw_high, prob + half_min), 0.0, 1.0))
+
+    tau_off = float(params.get("tau_offset_min", V3_THEORY_TAU_OFFSET))
+    return {
+        "prob": prob, "prob_low": prob_low, "prob_high": prob_high,
+        "raw_low": raw_low, "raw_high": raw_high,
+        "z": zf, "momentum": float(mom[0]),
+        "sigma_min": sigma_min, "sigma15": sigma15,
+        "sigma15_deseas": float(math.sqrt(st["var_deseas"][0]) * math.sqrt(HORIZON_MINUTES)),
+        "sigma_unc15": sigma_unc15, "delta_sigma15": delta15,
+        "seas_mult": float(st["seas_mult"][0]),
+        "bucket_idx": int(b_idx[0]), "bucket": VOL_BUCKET_LABELS[int(b_idx[0])],
+        "window_open": window_open,
+        "t_close": float(t_close), "t_elapsed": float(t_elapsed),
+        "tau_eff": max(float(t_close) + tau_off, V3_MIN_TAU_MIN),
+        "basis_log": float(params.get("basis_log", 0.0)),
+    }
+
+
+def predict_prob_above_v3(
+    df: pd.DataFrame,
+    origin_price: float,
+    strike: float,
+    close_time: datetime,
+    now: datetime,
+    params: dict,
+) -> tuple[float, float, float, dict]:
+    now_ts   = _to_utc_ts(now)
+    close_ts = _to_utc_ts(close_time)
+    W        = close_ts - pd.Timedelta(minutes=HORIZON_MINUTES)
+
+    last_bar = df.index[-1]
+    T   = min(now_ts.floor("min"), last_bar + _MIN1)
+    lag = (now_ts - T).total_seconds()
+    if lag > V3_LIVE_MAX_BAR_LAG_SECONDS:
+        raise RuntimeError(f"v3: newest complete bar ends {lag:.0f}s before now "
+                           f"(limit {V3_LIVE_MAX_BAR_LAG_SECONDS}s)")
+
+    last_close = float(df.loc[df.index < T, "Close"].iloc[-1])
+    div = abs(math.log(origin_price / last_close))
+    if div > V3_MAX_SPOT_BAR_DIVERGENCE:
+        raise RuntimeError(f"v3: spot {origin_price:.2f} vs last bar close "
+                           f"{last_close:.2f} differ by {div:.2%}")
+
+    t_close   = (close_ts - now_ts).total_seconds() / 60.0
+    t_elapsed = (now_ts - W).total_seconds() / 60.0
+    res = v3_model_from_bars(df, T, W, origin_price, strike,
+                             t_close, t_elapsed, params)
+
+    print(f"  VOL v3: sigma15={res['sigma15']:.5f}  deseas={res['sigma15_deseas']:.5f}  "
+          f"seas_mult={res['seas_mult']:.3f}  bucket={res['bucket']}  "
+          f"unc=±{res['sigma_unc15']:.5f}")
+    print(f"  MODEL v3: t_close={t_close:.2f}m  tau_eff={res['tau_eff']:.2f}m  "
+          f"basis={res['basis_log'] * 1e4:+.2f}bp  z={res['z']:+.3f}  "
+          f"mom={res['momentum']:+.3f}")
+    print(f"  MODEL v3: prob={res['prob']:.4f}  "
+          f"raw_band=[{res['raw_low']:.4f}, {res['raw_high']:.4f}]  "
+          f"final_band=[{res['prob_low']:.4f}, {res['prob_high']:.4f}]")
+
+    info = {
+        **res,
+        # keys kept identical to the legacy path for live_trading.py / CSV logs
+        "sigma_raw":  res["sigma15_deseas"],
+        "sigma_seas": res["sigma15"],
+        "vol_scale":  1.0,
+        "bar_lag_seconds": lag,
+    }
+    return res["prob"], res["prob_low"], res["prob_high"], info
+
+
 # ── Kalshi API ────────────────────────────────────────────────────────────────
 
-# edge.py — near the top, after KALSHI_KEY_PATH is defined
-
 _private_key_cache = None
+
 
 def _get_private_key():
     global _private_key_cache
@@ -727,7 +1344,7 @@ def _sign(method: str, path: str) -> dict:
     if not KALSHI_KEY_ID or KALSHI_KEY_PATH is None:
         raise RuntimeError("KALSHI_API_KEY_ID / KALSHI_PRIVATE_KEY_PATH not set — "
                            "authenticated Kalshi calls are unavailable.")
-    private_key = _get_private_key()          # ← cached, no re-read
+    private_key = _get_private_key()
     ts_ms   = str(int(time.time() * 1000))
     message = f"{ts_ms}{method.upper()}{path.split('?')[0]}".encode()
     sig = private_key.sign(
@@ -743,7 +1360,6 @@ def _sign(method: str, path: str) -> dict:
         "KALSHI-ACCESS-SIGNATURE": base64.b64encode(sig).decode(),
         "KALSHI-ACCESS-TIMESTAMP": ts_ms,
     }
-
 
 
 def kalshi_get(endpoint: str, params: dict | None = None, auth: bool = False) -> dict:
@@ -819,10 +1435,6 @@ def fetch_snapshot_quote(ticker: str) -> tuple[float | None, float | None]:
 
 
 def _parse_level(level) -> tuple[float | None, float]:
-    """
-    One order-book level → (price_dollars, size). Accepts the shapes Kalshi has
-    used: [cents, qty], ["0.4200", "100"], or {"price"/"price_dollars", "count"/...}.
-    """
     try:
         if isinstance(level, dict):
             raw_p = level.get("price_dollars", level.get("price"))
@@ -842,7 +1454,6 @@ def _parse_level(level) -> tuple[float | None, float]:
 
 
 def _best_level(levels) -> tuple[float | None, float]:
-    """Highest-priced bid among levels (Kalshi books list bids only)."""
     best_p, best_q = None, 0.0
     for lvl in levels or []:
         p, q = _parse_level(lvl)
@@ -852,10 +1463,6 @@ def _best_level(levels) -> tuple[float | None, float]:
 
 
 def fetch_orderbook_quote(ticker: str, depth: int = ORDERBOOK_DEPTH) -> dict:
-    """
-    Live top of book from /markets/{ticker}/orderbook.
-    Kalshi's book lists YES bids and NO bids; YES ask = 1 − best NO bid.
-    """
     data = kalshi_get(f"/markets/{ticker}/orderbook", {"depth": depth})
     ob   = data.get("orderbook_fp") or data.get("orderbook") or data
     yes_levels = ob.get("yes_dollars") or ob.get("yes") or []
@@ -869,10 +1476,6 @@ def fetch_orderbook_quote(ticker: str, depth: int = ORDERBOOK_DEPTH) -> dict:
 
 
 def fetch_book_quote(ticker: str) -> dict:
-    """
-    Preferred quote source: the live order book. Falls back to the market
-    snapshot if the book call fails or comes back one-sided.
-    """
     try:
         book = fetch_orderbook_quote(ticker)
         if book["yes_bid"] is not None and book["yes_ask"] is not None:
@@ -887,7 +1490,6 @@ def fetch_book_quote(ticker: str) -> dict:
 
 
 def fetch_quote(ticker: str) -> tuple[float | None, float | None]:
-    """Backward-compatible (bid, ask) — now sourced from the live book."""
     q = fetch_book_quote(ticker)
     return q["yes_bid"], q["yes_ask"]
 
@@ -916,7 +1518,7 @@ def compute_edges(
     )
 
 
-# ── Execution pricing (NEW) ───────────────────────────────────────────────────
+# ── Execution pricing ─────────────────────────────────────────────────────────
 
 def ceil_to_tick(price: float, tick: float = PRICE_TICK) -> float:
     return round(math.ceil(round(price / tick, 6)) * tick, 2)
@@ -926,8 +1528,8 @@ def floor_to_tick(price: float, tick: float = PRICE_TICK) -> float:
     return round(math.floor(round(price / tick, 6)) * tick, 2)
 
 
-def net_edge_at(price: float, direction: str, prob_low: float, prob_high: float) -> float:
-    """Net edge per contract if filled at `price` (YES terms)."""
+def net_edge_at(price: float, direction: str,
+                prob_low: float, prob_high: float) -> float:
     if direction == "buy":
         return prob_low - price - fee_per_contract(price)
     return price - prob_high - fee_per_contract(price)
@@ -942,16 +1544,6 @@ def limit_price_for(
     min_edge: float,
     max_slippage: float = MAX_SLIPPAGE_DOLLARS,
 ) -> dict:
-    """
-    Choose a whole-cent limit price that is guaranteed to cross the touch.
-
-        buy : touch = ceil(ask)   then step up   while edge ≥ min_edge
-        sell: touch = floor(bid)  then step down while edge ≥ min_edge
-
-    Never goes more than max_slippage past the raw touch.
-    Returns {"limit", "touch", "edge_at_limit", "edge_at_touch"}; limit is None
-    when even the touch fails min_edge.
-    """
     if direction == "buy":
         touch = min(ceil_to_tick(yes_ask), 0.99)
         step  = PRICE_TICK
@@ -990,9 +1582,11 @@ def get_signal(
     available_balance: float,
 ) -> dict:
     calib = load_calibration()
+    pver  = calib.get("params_version", "v1")
     now   = datetime.now(timezone.utc)
 
-    ctx: dict = {"now": now, "calibration_version": calib["version"]}
+    ctx: dict = {"now": now, "calibration_version": calib["version"],
+                 "params_version": pver}
 
     def _pass(reason: str) -> dict:
         return {**ctx, "decision": "PASS", "reason": reason}
@@ -1036,12 +1630,13 @@ def get_signal(
     minutes_to_close  = (close_time - now).total_seconds() / 60
     minutes_to_settle = (settlement_time - now).total_seconds() / 60
     ctx.update(origin_price=origin_price, is_live_price=is_live_price,
-               minutes_to_close=minutes_to_close)
+               minutes_to_close=minutes_to_close, bar_source=get_price_source())
 
     print(f"  PRICE: ETH={origin_price:.2f}  live={is_live_price}  "
-          f"bar_time={last_bar.strftime('%H:%M UTC')}  age={age_seconds:.0f}s")
+          f"bar_time={last_bar.strftime('%H:%M UTC')}  age={age_seconds:.0f}s  "
+          f"bars={get_price_source()}")
     print(f"  MARKET: ticker={ctx['ticker']}  strike={strike:.2f}  "
-          f"T_close={minutes_to_close:.1f}m  T_settle={minutes_to_settle:.1f}m")
+          f"T_close={minutes_to_close:.1f}m  model={pver}")
 
     if minutes_to_close < MIN_MINUTES_TO_CLOSE:
         return _pass(f"Contract expires in {minutes_to_close:.1f}m "
@@ -1050,25 +1645,41 @@ def get_signal(
         return _pass(f"Contract expires in {minutes_to_close:.1f}m "
                      f"(max={MAX_MINUTES_TO_CLOSE}m) — likely wrong contract.")
 
-    # 4. Window open price for momentum.
-    window_start = close_time - timedelta(minutes=HORIZON_MINUTES)
-    df15         = resample_to_15m(df)
-    window_open: float | None = None
-    if window_start in df15.index:
-        window_open = float(df15.loc[window_start, "Open"])
-    elif not df15.empty and df15.index[-1] < window_start:
-        mask = df.index >= window_start
-        if mask.any():
-            window_open = float(df.loc[mask, "Open"].iloc[0])
+    # 4–5. Model
+    if pver == "v3":
+        if minutes_to_close > V3_MAX_MINUTES_TO_CLOSE:
+            return _pass(f"Contract expires in {minutes_to_close:.1f}m — outside the "
+                         f"calibrated range (≤{V3_MAX_MINUTES_TO_CLOSE:.0f}m).")
+        if V3_REQUIRE_COINBASE_BARS and get_price_source() != "coinbase":
+            return _pass(f"v3 is calibrated on Coinbase bars; current bars come "
+                         f"from {get_price_source()} — not trading.")
+        try:
+            model_prob, prob_low, prob_high, info = predict_prob_above_v3(
+                df, origin_price, strike, close_time, now, calib)
+        except RuntimeError as e:
+            return _pass(f"v3 model unavailable: {e}")
+        window_open = info.get("window_open")
+        ctx.update(z=info["z"], sigma_min=info["sigma_min"],
+                   tau_eff=info["tau_eff"], basis_bp=info["basis_log"] * 1e4)
+    else:
+        # legacy: window open price for momentum
+        window_start = close_time - timedelta(minutes=HORIZON_MINUTES)
+        df15         = resample_to_15m(df)
+        window_open  = None
+        if window_start in df15.index:
+            window_open = float(df15.loc[window_start, "Open"])
+        elif not df15.empty and df15.index[-1] < window_start:
+            mask = df.index >= window_start
+            if mask.any():
+                window_open = float(df.loc[mask, "Open"].iloc[0])
+
+        model_prob, prob_low, prob_high, info = predict_prob_above(
+            df, origin_price, strike, minutes_to_settle,
+            window_open=window_open,
+            now_utc=now,
+        )
 
     ctx["window_open"] = window_open
-
-    # 5. Model
-    model_prob, prob_low, prob_high, info = predict_prob_above(
-        df, origin_price, strike, minutes_to_settle,
-        window_open=window_open,
-        now_utc=now,
-    )
     if math.isnan(model_prob):
         return _pass("Model returned NaN.")
     ctx.update(model_prob=model_prob, prob_low=prob_low, prob_high=prob_high,
@@ -1088,7 +1699,8 @@ def get_signal(
         return _pass(problem)
 
     # 7. Edge (screen on the raw touch)
-    raw_buy, net_buy, raw_sell, net_sell = compute_edges(prob_low, prob_high, yes_bid, yes_ask)
+    raw_buy, net_buy, raw_sell, net_sell = compute_edges(
+        prob_low, prob_high, yes_bid, yes_ask)
     print(f"  EDGE: raw_buy={raw_buy:+.4f}  net_buy={net_buy:+.4f}  "
           f"raw_sell={raw_sell:+.4f}  net_sell={net_sell:+.4f}")
     ctx.update(net_buy=net_buy, net_sell=net_sell)
@@ -1113,7 +1725,7 @@ def get_signal(
         return _pass(f"No edge: buy {net_buy:+.2%} (need {MIN_NET_EDGE_BUY:.0%}), "
                      f"sell {net_sell:+.2%} (need {MIN_NET_EDGE_SELL:.0%}).")
 
-    # 8. Tick-aware limit price (rounds toward crossing, adds bounded slippage)
+    # 8. Tick-aware limit price
     px = limit_price_for(dir_key, prob_low, prob_high, yes_bid, yes_ask, min_edge)
     if px["limit"] is None:
         return _pass(f"{direction}: edge {px['edge_at_touch']:+.2%} at whole-cent touch "
@@ -1131,15 +1743,17 @@ def get_signal(
 
     total_fee = kalshi_taker_fee(n_contracts, trade_price)
 
-    # 10. Execution guidance: net edge at each cent past the touch
+    # 10. Execution guidance
     edge_at_prices = {}
     for k in range(4):
         if dir_key == "buy":
             p = round(px["touch"] + k * PRICE_TICK, 2)
-            edge_at_prices[f"touch+{k}c"] = round(net_edge_at(p, "buy", prob_low, prob_high), 4)
+            edge_at_prices[f"touch+{k}c"] = round(
+                net_edge_at(p, "buy", prob_low, prob_high), 4)
         else:
             p = round(px["touch"] - k * PRICE_TICK, 2)
-            edge_at_prices[f"touch-{k}c"] = round(net_edge_at(p, "sell", prob_low, prob_high), 4)
+            edge_at_prices[f"touch-{k}c"] = round(
+                net_edge_at(p, "sell", prob_low, prob_high), 4)
 
     return {
         **ctx,
