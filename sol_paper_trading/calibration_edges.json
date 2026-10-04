@@ -1,0 +1,11 @@
+{
+  "bucket_edges_raw": [
+    0.00169093,
+    0.00227657,
+    0.00291401,
+    0.00383059
+  ],
+  "sigma_definition": "v3-har4-rv1m-seasonal",
+  "product": "SOL-USD",
+  "updated_at": "2026-10-04T06:50:05.690009+00:00"
+}
